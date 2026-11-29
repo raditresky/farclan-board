@@ -471,5 +471,21 @@ app.post('/api/admin/reset-weekly', requireAdmin, async (req, res) => {
   }
 });
 
+// Serve static frontend assets bundled directly inside the api folder
+const path = require('path');
+const fs = require('fs');
+app.use(express.static(__dirname));
+
+// Root route directly sends bundled index.html
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
+
+// Fallback for any SPA route
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api/')) return next();
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
+
 // Export Express App for Vercel Serverless Function
 module.exports = app;
