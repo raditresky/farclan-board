@@ -58,6 +58,37 @@ function buildAllTimeTitleBadges(m) {
   return titles;
 }
 
+// Diagnostic endpoint to check environment variables and TiDB connectivity
+app.get('/api/debug-db', async (req, res) => {
+  const envCheck = {
+    has_DATABASE_URL: !!process.env.DATABASE_URL,
+    has_TIDB_DATABASE_URL: !!process.env.TIDB_DATABASE_URL,
+    has_TIDB_HOST: !!process.env.TIDB_HOST,
+    TIDB_HOST: process.env.TIDB_HOST ? process.env.TIDB_HOST.substring(0, 15) + '...' : null,
+    has_TIDB_USER: !!process.env.TIDB_USER,
+    has_TIDB_PASSWORD: !!process.env.TIDB_PASSWORD,
+    TIDB_DATABASE: process.env.TIDB_DATABASE || 'test',
+    TIDB_PORT: process.env.TIDB_PORT || '4000'
+  };
+
+  try {
+    const pool = getDbPool();
+    const [rows] = await pool.query('SELECT 1 as test, DATABASE() as current_db');
+    res.json({
+      status: 'Connected to TiDB successfully!',
+      env: envCheck,
+      db_response: rows
+    });
+  } catch (err) {
+    res.status(500).json({
+      status: 'Connection to TiDB failed',
+      env: envCheck,
+      error_message: err.message,
+      error_code: err.code
+    });
+  }
+});
+
 // 1. Cycle Info
 app.get('/api/cycle-info', async (req, res) => {
   try {
@@ -77,8 +108,8 @@ app.get('/api/cycle-info', async (req, res) => {
       end_datetime: c.end_datetime
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Database connection failed. Please check TiDB settings.' });
+    console.error('Cycle info error:', err);
+    res.status(500).json({ error: `Database error: ${err.message}` });
   }
 });
 
@@ -105,8 +136,8 @@ app.get('/api/leaderboard/all-time', async (req, res) => {
 
     res.json({ members: formatted });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Failed to retrieve all-time leaderboard.' });
+    console.error('All-time error:', err);
+    res.status(500).json({ error: `Database error: ${err.message}` });
   }
 });
 
@@ -160,8 +191,8 @@ app.get('/api/leaderboard/weekly', async (req, res) => {
 
     res.json({ members: formatted });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Failed to retrieve weekly contribution leaderboard.' });
+    console.error('Weekly error:', err);
+    res.status(500).json({ error: `Database error: ${err.message}` });
   }
 });
 

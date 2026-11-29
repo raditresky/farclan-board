@@ -6,31 +6,36 @@ let pool = null;
 function getDbPool() {
   if (pool) return pool;
 
-  // TiDB Cloud requires SSL
-  const connectionConfig = process.env.TIDB_DATABASE_URL
+  // TiDB Cloud Serverless Connection
+  // Can use DATABASE_URL, TIDB_DATABASE_URL, or individual parameters
+  const connUri = process.env.DATABASE_URL || process.env.TIDB_DATABASE_URL;
+
+  const connectionConfig = connUri
     ? {
-        uri: process.env.TIDB_DATABASE_URL,
+        uri: connUri,
         ssl: {
-          minVersion: 'TLSv1.2',
-          rejectUnauthorized: true
+          rejectUnauthorized: false
         },
         waitForConnections: true,
-        connectionLimit: 10,
-        queueLimit: 0
+        connectionLimit: 5,
+        queueLimit: 0,
+        enableKeepAlive: true,
+        keepAliveInitialDelay: 0
       }
     : {
-        host: process.env.TIDB_HOST || 'gateway01.ap-southeast-1.prod.aws.tidbcloud.com',
+        host: process.env.TIDB_HOST,
         port: parseInt(process.env.TIDB_PORT, 10) || 4000,
         user: process.env.TIDB_USER,
         password: process.env.TIDB_PASSWORD,
-        database: process.env.TIDB_DATABASE || 'farclan',
+        database: process.env.TIDB_DATABASE || 'test',
         ssl: {
-          minVersion: 'TLSv1.2',
-          rejectUnauthorized: true
+          rejectUnauthorized: false
         },
         waitForConnections: true,
-        connectionLimit: 10,
-        queueLimit: 0
+        connectionLimit: 5,
+        queueLimit: 0,
+        enableKeepAlive: true,
+        keepAliveInitialDelay: 0
       };
 
   pool = mysql.createPool(connectionConfig);
