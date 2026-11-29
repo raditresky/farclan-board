@@ -539,20 +539,22 @@ app.post('/api/admin/reset-weekly', requireAdmin, async (req, res) => {
 
     // Update cycle
     const nextWeek = parseInt(weekNumber, 10) || 1;
+    const nextRange = cycleDateRange || '';
+    const nextEnd = end_datetime || new Date().toISOString();
     const updateCycleSql = `
-      INSERT INTO cycle_settings (setting_key, week_number, cycle_date_range, end_datetime)
-      VALUES ('clan_cycle', ?, ?, ?)
+      INSERT INTO cycle_settings (setting_key, week_number, cycle_date_range, end_datetime, last_midnight_utc)
+      VALUES ('clan_cycle', ?, ?, ?, '')
       ON DUPLICATE KEY UPDATE
-        week_number = VALUES(week_number),
-        cycle_date_range = VALUES(cycle_date_range),
-        end_datetime = VALUES(end_datetime);
+        week_number = ?,
+        cycle_date_range = ?,
+        end_datetime = ?
     `;
-    await pool.execute(updateCycleSql, [nextWeek, cycleDateRange || '', end_datetime || new Date().toISOString()]);
+    await pool.execute(updateCycleSql, [nextWeek, nextRange, nextEnd, nextWeek, nextRange, nextEnd]);
 
     res.json({ success: true, message: 'Weekly cycle reset and top title streaks incremented successfully.' });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Failed to reset week.' });
+    console.error('Reset weekly error:', err.message, err.code);
+    res.status(500).json({ error: 'Failed to reset week.', detail: err.message });
   }
 });
 
