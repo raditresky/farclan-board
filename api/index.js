@@ -513,48 +513,38 @@ app.post('/api/admin/reset-weekly', requireAdmin, async (req, res) => {
 
   try {
     const pool = getDbPool();
-    const [sorted] = await pool.query('SELECT * FROM members WHERE rank != "Leader" ORDER BY weekly_exp DESC, weekly_gems DESC');
+
+    const [sorted] = await pool.query(
+      "SELECT * FROM `members` WHERE `rank` != 'Leader' ORDER BY `weekly_exp` DESC, `weekly_gems` DESC"
+    );
 
     for (let i = 0; i < sorted.length; i++) {
       const m = sorted[i];
       const pos = i + 1;
-
-      let addMvp = (pos === 1) ? 1 : 0;
-      let addTop2 = (pos === 2) ? 1 : 0;
-      let addTop3 = (pos === 3) ? 1 : 0;
-
-      await pool.execute(`
-        UPDATE members SET
-          weekly_exp = 0,
-          weekly_gems = 0,
-          mvp_count = mvp_count + ?,
-          top2_count = top2_count + ?,
-          top3_count = top3_count + ?
-        WHERE id = ?
-      `, [addMvp, addTop2, addTop3, m.id]);
+      const addMvp  = pos === 1 ? 1 : 0;
+      const addTop2 = pos === 2 ? 1 : 0;
+      const addTop3 = pos === 3 ? 1 : 0;
+      await pool.execute(
+        "UPDATE `members` SET `weekly_exp` = 0, `weekly_gems` = 0, `mvp_count` = `mvp_count` + ?, `top2_count` = `top2_count` + ?, `top3_count` = `top3_count` + ? WHERE `id` = ?",
+        [addMvp, addTop2, addTop3, m.id]
+      );
     }
 
-    // Reset leader weekly
-    await pool.execute('UPDATE members SET weekly_exp = 0, weekly_gems = 0 WHERE `rank` = "Leader"');
+    await pool.execute("UPDATE `members` SET `weekly_exp` = 0, `weekly_gems` = 0 WHERE `rank` = 'Leader'");
 
-    // Update cycle
-    const nextWeek = parseInt(weekNumber, 10) || 1;
+    const nextWeek  = parseInt(weekNumber, 10) || 1;
     const nextRange = cycleDateRange || '';
-    const nextEnd = end_datetime || new Date().toISOString();
-    const updateCycleSql = `
-      INSERT INTO cycle_settings (setting_key, week_number, cycle_date_range, end_datetime, last_midnight_utc)
-      VALUES ('clan_cycle', ?, ?, ?, '')
-      ON DUPLICATE KEY UPDATE
-        week_number = ?,
-        cycle_date_range = ?,
-        end_datetime = ?
-    `;
-    await pool.execute(updateCycleSql, [nextWeek, nextRange, nextEnd, nextWeek, nextRange, nextEnd]);
+    const nextEnd   = end_datetime || new Date().toISOString();
 
-    res.json({ success: true, message: 'Weekly cycle reset and top title streaks incremented successfully.' });
+    await pool.execute(
+      "INSERT INTO `cycle_settings` (`setting_key`, `week_number`, `cycle_date_range`, `end_datetime`, `last_midnight_utc`) VALUES ('clan_cycle', ?, ?, ?, '') ON DUPLICATE KEY UPDATE `week_number` = ?, `cycle_date_range` = ?, `end_datetime` = ?",
+      [nextWeek, nextRange, nextEnd, nextWeek, nextRange, nextEnd]
+    );
+
+    res.json({ success: true, message: 'Weekly cycle reset successfully.' });
   } catch (err) {
     console.error('Reset weekly error:', err.message, err.code);
-    res.status(500).json({ error: 'Failed to reset week.', detail: err.message });
+    res.status(500).json({ error: 'Failed to reset week: ' + err.message });
   }
 });
 
