@@ -51,8 +51,9 @@ function getThresholdForRank(rank) {
 }
 
 // Daily Audit Evaluation (1k gems/day)
-function evaluateGemsAudit(totalGems, daysInClan, weeklyExp, rank) {
-  const days = Math.max(1, parseInt(daysInClan, 10) || 1);
+// auditDays can be gems_active_days (if specified) or days_in_clan
+function evaluateGemsAudit(totalGems, auditDays, weeklyExp, rank) {
+  const days = Math.max(1, parseInt(auditDays, 10) || 1);
   const targetGems = days * 1000;
   const currentGems = parseInt(totalGems, 10) || 0;
   const deficit = Math.max(0, targetGems - currentGems);
@@ -69,6 +70,7 @@ function evaluateGemsAudit(totalGems, daysInClan, weeklyExp, rank) {
 
   const isWarningKick = reasons.length > 0;
   return {
+    auditDays: days,
     targetGems,
     deficit,
     isWarningKick,

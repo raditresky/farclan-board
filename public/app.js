@@ -363,7 +363,7 @@ function renderRoster() {
           ` : `
             <div class="safe-status-box">
               <div style="display: flex; align-items: center; gap: 4px;">
-                <span>Audit requirement fulfilled (Safe: ${formatNum(m.total_gems)} / ${formatNum(m.target_gems)} gems for ${m.days_in_clan}d)</span>
+                <span>Audit requirement fulfilled (Safe: ${formatNum(m.total_gems)} / ${formatNum(m.target_gems)} gems for ${m.audit_days || m.days_in_clan}d)</span>
               </div>
             </div>
           `}
@@ -518,6 +518,7 @@ addMemberForm.addEventListener('submit', async (e) => {
   const name = document.getElementById('newMemberName').value;
   const rank = document.getElementById('newMemberRank').value;
   const days_in_clan = document.getElementById('newMemberDays').value;
+  const gems_active_days = document.getElementById('newMemberGemsDays') ? document.getElementById('newMemberGemsDays').value : undefined;
   const total_exp = document.getElementById('newMemberExp').value;
   const total_gems = document.getElementById('newMemberGems').value;
   const current_spins = document.getElementById('newMemberSpins').value;
@@ -527,7 +528,7 @@ addMemberForm.addEventListener('submit', async (e) => {
     const res = await fetch('/api/admin/members', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, rank, days_in_clan, total_exp, total_gems, current_spins, used_spins })
+      body: JSON.stringify({ name, rank, days_in_clan, gems_active_days, total_exp, total_gems, current_spins, used_spins })
     });
     const data = await res.json();
 
@@ -554,6 +555,10 @@ window.openEditMember = function(memberId) {
   document.getElementById('editMemberName').value = m.name;
   document.getElementById('editMemberRank').value = m.rank;
   document.getElementById('editDaysInClan').value = m.days_in_clan !== undefined ? m.days_in_clan : 1;
+  const editGemsDaysEl = document.getElementById('editGemsActiveDays');
+  if (editGemsDaysEl) {
+    editGemsDaysEl.value = (m.gems_active_days !== undefined && m.gems_active_days !== null) ? m.gems_active_days : '';
+  }
   
   editMemberModal.dataset.originalRank = m.rank;
   editMemberModal.dataset.hasPromotionBonusApplied = 'false';
@@ -692,6 +697,7 @@ editMemberForm.addEventListener('submit', async (e) => {
   const name = document.getElementById('editMemberName').value;
   const rank = document.getElementById('editMemberRank').value;
   const days_in_clan = document.getElementById('editDaysInClan').value;
+  const gems_active_days = document.getElementById('editGemsActiveDays') ? document.getElementById('editGemsActiveDays').value : undefined;
   const add_exp = document.getElementById('editAddExp').value;
   const add_gems = document.getElementById('editAddGems').value;
   const total_exp = document.getElementById('editTotalExp').value;
@@ -712,6 +718,7 @@ editMemberForm.addEventListener('submit', async (e) => {
         name,
         rank,
         days_in_clan,
+        gems_active_days,
         add_exp: add_exp ? parseInt(add_exp, 10) : undefined,
         add_gems: add_gems ? parseInt(add_gems, 10) : undefined,
         total_exp,

@@ -13,16 +13,17 @@ async function migrateDataToTiDB() {
     for (const m of members) {
       const sql = `
         INSERT INTO members (
-          \`id\`, \`name\`, \`rank\`, \`total_exp\`, \`total_gems\`, \`days_in_clan\`,
+          \`id\`, \`name\`, \`rank\`, \`total_exp\`, \`total_gems\`, \`days_in_clan\`, \`gems_active_days\`,
           \`current_spins\`, \`used_spins\`, \`exp_progress_for_spin\`,
           \`weekly_exp\`, \`weekly_gems\`, \`mvp_count\`, \`top2_count\`, \`top3_count\`,
           \`mvp_streak\`, \`top2_streak\`, \`top3_streak\`
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE
           \`rank\` = VALUES(\`rank\`),
           \`total_exp\` = VALUES(\`total_exp\`),
           \`total_gems\` = VALUES(\`total_gems\`),
           \`days_in_clan\` = VALUES(\`days_in_clan\`),
+          \`gems_active_days\` = VALUES(\`gems_active_days\`),
           \`current_spins\` = VALUES(\`current_spins\`),
           \`used_spins\` = VALUES(\`used_spins\`),
           \`exp_progress_for_spin\` = VALUES(\`exp_progress_for_spin\`),
@@ -39,6 +40,7 @@ async function migrateDataToTiDB() {
         m.total_exp || 0,
         m.total_gems || 0,
         m.days_in_clan || 1,
+        m.gems_active_days !== undefined ? m.gems_active_days : null,
         m.current_spins || 0,
         m.used_spins || 0,
         m.exp_progress_for_spin || 0,

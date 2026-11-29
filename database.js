@@ -69,18 +69,19 @@ function getDefaultCycle() {
   };
 }
 
-function evaluateGemsAudit(totalGems, daysInClan, weeklyExp, rank) {
+function evaluateGemsAudit(totalGems, auditDays, weeklyExp, rank) {
   if (rank === 'Leader') {
     return {
       isWarningKick: false,
       warningReasons: [],
       safe: true,
       targetGems: 0,
-      deficit: 0
+      deficit: 0,
+      auditDays: 0
     };
   }
 
-  const effectiveDays = Math.max(1, daysInClan || 1);
+  const effectiveDays = Math.max(1, parseInt(auditDays, 10) || 1);
   const targetGems = effectiveDays * DAILY_GEMS_RATE;
   const deficit = targetGems - (totalGems || 0);
 
@@ -101,7 +102,8 @@ function evaluateGemsAudit(totalGems, daysInClan, weeklyExp, rank) {
     warningReasons,
     safe: !isWarningKick,
     targetGems,
-    deficit: Math.max(0, deficit)
+    deficit: Math.max(0, deficit),
+    auditDays: effectiveDays
   };
 }
 
@@ -158,7 +160,11 @@ async function checkMidnightUtcIncrement() {
       const members = await membersDb.find({});
       for (const m of members) {
         const nextDays = (m.days_in_clan || 0) + 1;
-        await membersDb.update({ _id: m._id }, { $set: { days_in_clan: nextDays, updated_at: new Date() } });
+        const updateDoc = { days_in_clan: nextDays, updated_at: new Date() };
+        if (m.gems_active_days !== undefined && m.gems_active_days !== null) {
+          updateDoc.gems_active_days = m.gems_active_days + 1;
+        }
+        await membersDb.update({ _id: m._id }, { $set: updateDoc });
       }
       await settingsDb.update({ key: 'clan_cycle' }, { $set: { last_midnight_utc: todayUtc } });
     }

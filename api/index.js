@@ -89,10 +89,30 @@ app.get('/api/debug-db', async (req, res) => {
   }
 });
 
+// Helper: Check and auto-increment days at 24:00 UTC
+async function checkMidnightUtcIncrementTiDB(pool) {
+  try {
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    const [rows] = await pool.query('SELECT * FROM cycle_settings WHERE setting_key = "clan_cycle" LIMIT 1');
+    if (rows.length === 0) return;
+
+    const setting = rows[0];
+    if (setting.last_midnight_utc !== todayUtc) {
+      console.log(`[UTC 24:00 TiDB] New UTC day reached (${todayUtc}). Incrementing days for all members.`);
+      await pool.execute('UPDATE members SET days_in_clan = days_in_clan + 1');
+      await pool.execute('UPDATE members SET gems_active_days = gems_active_days + 1 WHERE gems_active_days IS NOT NULL');
+      await pool.execute('UPDATE cycle_settings SET last_midnight_utc = ? WHERE setting_key = "clan_cycle"', [todayUtc]);
+    }
+  } catch (err) {
+    console.error('[UTC 24:00 TiDB] Error checking midnight increment:', err.message);
+  }
+}
+
 // 1. Cycle Info
 app.get('/api/cycle-info', async (req, res) => {
   try {
     const pool = getDbPool();
+    await checkMidnightUtcIncrementTiDB(pool);
     const [rows] = await pool.query('SELECT * FROM cycle_settings WHERE setting_key = "clan_cycle" LIMIT 1');
     if (rows.length === 0) {
       return res.json({
@@ -127,6 +147,7 @@ app.get('/api/leaderboard/all-time', async (req, res) => {
       exp: m.total_exp || 0,
       gems: m.total_gems || 0,
       days_in_clan: m.days_in_clan !== undefined ? m.days_in_clan : 1,
+      gems_active_days: m.gems_active_days !== undefined && m.gems_active_days !== null ? m.gems_active_days : null,
       available_spins: m.current_spins || 0,
       used_spins: m.used_spins || 0,
       exp_progress: m.exp_progress_for_spin || 0,
@@ -153,8 +174,9 @@ app.get('/api/leaderboard/weekly', async (req, res) => {
       const weeklyGems = m.weekly_gems || 0;
       const totalGems = m.total_gems || 0;
       const days = m.days_in_clan !== undefined ? m.days_in_clan : 1;
+      const auditDays = (m.gems_active_days !== undefined && m.gems_active_days !== null) ? m.gems_active_days : days;
 
-      const audit = evaluateGemsAudit(totalGems, days, weeklyExp, m.rank);
+      const audit = evaluateGemsAudit(totalGems, auditDays, weeklyExp, m.rank);
 
       // Clean single title for top 3 in weekly view
       const weeklyTitles = [];
@@ -168,6 +190,8 @@ app.get('/api/leaderboard/weekly', async (req, res) => {
         name: m.name,
         rank: m.rank,
         days_in_clan: days,
+        gems_active_days: m.gems_active_days !== undefined && m.gems_active_days !== null ? m.gems_active_days : null,
+        audit_days: auditDays,
         weekly_exp: weeklyExp,
         weekly_gems: weeklyGems,
         total_exp: m.total_exp || 0,
@@ -246,7 +270,7 @@ app.post('/api/auth/logout', (req, res) => {
 
 // 7. Add Member
 app.post('/api/admin/members', requireAdmin, async (req, res) => {
-  const { name, rank, total_exp, total_gems, current_spins, used_spins, days_in_clan } = req.body;
+  const { name, rank, total_exp, total_gems, current_spins, used_spins, days_in_clan, gems_active_days } = req.body;
   if (!name || !rank) return res.status(400).json({ error: 'Member name and rank are required.' });
 
   try {
@@ -256,6 +280,9 @@ app.post('/api/admin/members', requireAdmin, async (req, res) => {
     const spinsNum = parseInt(current_spins, 10) || 0;
     const usedSpinsNum = parseInt(used_spins, 10) || 0;
     const daysNum = Math.max(1, parseInt(days_in_clan, 10) || 1);
+    const gemsActiveNum = (gems_active_days !== undefined && gems_active_days !== '' && gems_active_days !== null) 
+      ? Math.max(0, parseInt(gems_active_days, 10)) 
+      : null;
     const id = 'mem_' + Date.now() + Math.random().toString(36).substring(2, 7);
 
     const threshold = getThresholdForRank(rank);
@@ -263,12 +290,12 @@ app.post('/api/admin/members', requireAdmin, async (req, res) => {
 
     const sql = `
       INSERT INTO members (
-        \`id\`, \`name\`, \`rank\`, \`total_exp\`, \`total_gems\`, \`days_in_clan\`,
+        \`id\`, \`name\`, \`rank\`, \`total_exp\`, \`total_gems\`, \`days_in_clan\`, \`gems_active_days\`,
         \`current_spins\`, \`used_spins\`, \`exp_progress_for_spin\`,
         \`weekly_exp\`, \`weekly_gems\`, \`mvp_count\`, \`top2_count\`, \`top3_count\`
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 0)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 0)
     `;
-    await pool.execute(sql, [id, name.trim(), rank, expNum, gemsNum, daysNum, spinsNum, usedSpinsNum, progress]);
+    await pool.execute(sql, [id, name.trim(), rank, expNum, gemsNum, daysNum, gemsActiveNum, spinsNum, usedSpinsNum, progress]);
 
     res.json({ success: true, message: 'Member added successfully.', memberId: id });
   } catch (err) {
@@ -285,7 +312,7 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
   const { id } = req.params;
   const {
     name, rank, total_exp, total_gems, current_spins, used_spins,
-    weekly_exp, weekly_gems, add_exp, add_gems, days_in_clan,
+    weekly_exp, weekly_gems, add_exp, add_gems, days_in_clan, gems_active_days,
     mvp_count, top2_count, top3_count
   } = req.body;
 
@@ -305,11 +332,19 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
     let finalWeeklyExp = member.weekly_exp || 0;
     let finalWeeklyGems = member.weekly_gems || 0;
     let finalDays = member.days_in_clan !== undefined ? member.days_in_clan : 1;
+    let finalGemsActiveDays = member.gems_active_days !== undefined ? member.gems_active_days : null;
     let finalMvp = member.mvp_count || 0;
     let finalTop2 = member.top2_count || 0;
     let finalTop3 = member.top3_count || 0;
 
     if (days_in_clan !== undefined && days_in_clan !== '') finalDays = Math.max(0, parseInt(days_in_clan, 10));
+    if (gems_active_days !== undefined) {
+      if (gems_active_days === '' || gems_active_days === null) {
+        finalGemsActiveDays = null;
+      } else {
+        finalGemsActiveDays = Math.max(0, parseInt(gems_active_days, 10));
+      }
+    }
     if (mvp_count !== undefined && mvp_count !== '') finalMvp = Math.max(0, parseInt(mvp_count, 10));
     if (top2_count !== undefined && top2_count !== '') finalTop2 = Math.max(0, parseInt(top2_count, 10));
     if (top3_count !== undefined && top3_count !== '') finalTop3 = Math.max(0, parseInt(top3_count, 10));
@@ -351,13 +386,13 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
 
     const updateSql = `
       UPDATE members SET
-        \`name\` = ?, \`rank\` = ?, \`total_exp\` = ?, \`total_gems\` = ?, \`days_in_clan\` = ?,
+        \`name\` = ?, \`rank\` = ?, \`total_exp\` = ?, \`total_gems\` = ?, \`days_in_clan\` = ?, \`gems_active_days\` = ?,
         \`current_spins\` = ?, \`used_spins\` = ?, \`exp_progress_for_spin\` = ?,
         \`weekly_exp\` = ?, \`weekly_gems\` = ?, \`mvp_count\` = ?, \`top2_count\` = ?, \`top3_count\` = ?
       WHERE \`id\` = ?
     `;
     await pool.execute(updateSql, [
-      finalName, finalRank, finalTotalExp, finalTotalGems, finalDays,
+      finalName, finalRank, finalTotalExp, finalTotalGems, finalDays, finalGemsActiveDays,
       finalSpins, finalUsedSpins, finalProgress,
       finalWeeklyExp, finalWeeklyGems, finalMvp, finalTop2, finalTop3,
       id

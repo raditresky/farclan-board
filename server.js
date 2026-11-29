@@ -89,6 +89,7 @@ app.get('/api/leaderboard/all-time', async (req, res) => {
       exp: m.total_exp || 0,
       gems: m.total_gems || 0,
       days_in_clan: m.days_in_clan !== undefined ? m.days_in_clan : 1,
+      gems_active_days: m.gems_active_days !== undefined && m.gems_active_days !== null ? m.gems_active_days : null,
       available_spins: m.current_spins || 0,
       used_spins: m.used_spins || 0,
       exp_progress: m.exp_progress_for_spin || 0,
@@ -114,8 +115,9 @@ app.get('/api/leaderboard/weekly', async (req, res) => {
       const weeklyGems = m.weekly_gems || 0;
       const totalGems = m.total_gems || 0;
       const days = m.days_in_clan !== undefined ? m.days_in_clan : 1;
+      const auditDays = (m.gems_active_days !== undefined && m.gems_active_days !== null) ? m.gems_active_days : days;
 
-      const audit = evaluateGemsAudit(totalGems, days, weeklyExp, m.rank);
+      const audit = evaluateGemsAudit(totalGems, auditDays, weeklyExp, m.rank);
 
       // Current week title: Top 1 (Clan MVP), Top 2, and Top 3 (Single clean title, NO 2x / streaks in weekly view)
       const weeklyTitles = [];
@@ -142,6 +144,8 @@ app.get('/api/leaderboard/weekly', async (req, res) => {
         name: m.name,
         rank: m.rank,
         days_in_clan: days,
+        gems_active_days: m.gems_active_days !== undefined && m.gems_active_days !== null ? m.gems_active_days : null,
+        audit_days: auditDays,
         weekly_exp: weeklyExp,
         weekly_gems: weeklyGems,
         total_exp: m.total_exp || 0,
@@ -265,7 +269,7 @@ app.post('/api/auth/logout', (req, res) => {
 
 // Add Member
 app.post('/api/admin/members', requireAdmin, async (req, res) => {
-  const { name, rank, total_exp, total_gems, current_spins, used_spins, days_in_clan } = req.body;
+  const { name, rank, total_exp, total_gems, current_spins, used_spins, days_in_clan, gems_active_days } = req.body;
 
   if (!name || !rank) {
     return res.status(400).json({ error: 'Member name and rank are required.' });
@@ -287,6 +291,9 @@ app.post('/api/admin/members', requireAdmin, async (req, res) => {
     const spinsNum = parseInt(current_spins, 10) || 0;
     const usedSpinsNum = parseInt(used_spins, 10) || 0;
     const daysNum = Math.max(1, parseInt(days_in_clan, 10) || 1);
+    const gemsActiveNum = (gems_active_days !== undefined && gems_active_days !== '' && gems_active_days !== null)
+      ? Math.max(0, parseInt(gems_active_days, 10))
+      : null;
 
     const threshold = getThresholdForRank(rank);
     const progress = expNum % threshold;
@@ -297,6 +304,7 @@ app.post('/api/admin/members', requireAdmin, async (req, res) => {
       total_exp: expNum,
       total_gems: gemsNum,
       days_in_clan: daysNum,
+      gems_active_days: gemsActiveNum,
       current_spins: spinsNum,
       used_spins: usedSpinsNum,
       exp_progress_for_spin: progress,
@@ -341,7 +349,7 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
   const { id } = req.params;
   const { 
     name, rank, total_exp, total_gems, current_spins, used_spins,
-    weekly_exp, weekly_gems, add_exp, add_gems, days_in_clan,
+    weekly_exp, weekly_gems, add_exp, add_gems, days_in_clan, gems_active_days,
     mvp_count, top2_count, top3_count 
   } = req.body;
 
@@ -361,12 +369,20 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
     let finalWeeklyExp = member.weekly_exp || 0;
     let finalWeeklyGems = member.weekly_gems || 0;
     let finalDays = member.days_in_clan !== undefined ? member.days_in_clan : 1;
+    let finalGemsActiveDays = member.gems_active_days !== undefined ? member.gems_active_days : null;
     let finalMvp = member.mvp_count || 0;
     let finalTop2 = member.top2_count || 0;
     let finalTop3 = member.top3_count || 0;
 
     if (days_in_clan !== undefined && days_in_clan !== null && days_in_clan !== '') {
       finalDays = Math.max(0, parseInt(days_in_clan, 10));
+    }
+    if (gems_active_days !== undefined) {
+      if (gems_active_days === '' || gems_active_days === null) {
+        finalGemsActiveDays = null;
+      } else {
+        finalGemsActiveDays = Math.max(0, parseInt(gems_active_days, 10));
+      }
     }
     if (mvp_count !== undefined && mvp_count !== null && mvp_count !== '') {
       finalMvp = Math.max(0, parseInt(mvp_count, 10));
@@ -439,6 +455,7 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
           total_exp: finalTotalExp,
           total_gems: finalTotalGems,
           days_in_clan: finalDays,
+          gems_active_days: finalGemsActiveDays,
           current_spins: finalSpins,
           used_spins: finalUsedSpins,
           exp_progress_for_spin: finalProgress,

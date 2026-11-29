@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS members (
   `total_exp` BIGINT DEFAULT 0,
   `total_gems` BIGINT DEFAULT 0,
   `days_in_clan` INT DEFAULT 1,
+  `gems_active_days` INT DEFAULT NULL,
   `current_spins` INT DEFAULT 0,
   `used_spins` INT DEFAULT 0,
   `exp_progress_for_spin` BIGINT DEFAULT 0,
