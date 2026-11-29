@@ -1,4 +1,15 @@
-const { IS_VETERAN_OR_HIGHER, getThresholdForRank } = require('./database');
+const IS_VETERAN_OR_HIGHER = {
+  'Rookie': false,
+  'Member': false,
+  'Veteran': true,
+  'Elder': true,
+  'Co Leader': true,
+  'Leader': true
+};
+
+function getThresholdForRank(rank) {
+  return IS_VETERAN_OR_HIGHER[rank] ? 150000 : 200000;
+}
 
 function handleRankChange(oldRank, newRank, currentSpins, currentProgress) {
   const wasVet = IS_VETERAN_OR_HIGHER[oldRank];

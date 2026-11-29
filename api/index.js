@@ -100,7 +100,11 @@ async function checkMidnightUtcIncrementTiDB(pool) {
     if (setting.last_midnight_utc !== todayUtc) {
       console.log(`[UTC 24:00 TiDB] New UTC day reached (${todayUtc}). Incrementing days for all members.`);
       await pool.execute('UPDATE members SET days_in_clan = days_in_clan + 1');
-      await pool.execute('UPDATE members SET gems_active_days = gems_active_days + 1 WHERE gems_active_days IS NOT NULL');
+      try {
+        await pool.execute('UPDATE members SET gems_active_days = gems_active_days + 1 WHERE gems_active_days IS NOT NULL');
+      } catch (err) {
+        console.warn('gems_active_days increment skipped:', err.message);
+      }
       await pool.execute('UPDATE cycle_settings SET last_midnight_utc = ? WHERE setting_key = "clan_cycle"', [todayUtc]);
     }
   } catch (err) {
