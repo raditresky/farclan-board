@@ -392,7 +392,7 @@ app.post('/api/admin/members', requireAdmin, async (req, res) => {
       return res.status(400).json({ error: 'A member with this name already exists.' });
     }
     console.error(err);
-    res.status(500).json({ error: 'Failed to add member.' });
+    res.status(500).json({ error: 'Failed to add member: ' + err.message });
   }
 });
 
@@ -441,8 +441,8 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
     // Handle rank change promotion
     if (finalRank !== member.rank) {
       const promotionRes = handleRankChange(member.rank, finalRank, finalSpins, finalProgress);
-      finalSpins = promotionRes.newSpins;
-      finalProgress = promotionRes.newProgress;
+      finalSpins = promotionRes.spins;
+      finalProgress = promotionRes.progress;
     }
 
     if (current_spins !== undefined && current_spins !== '') finalSpins = Math.max(0, parseInt(current_spins, 10));
@@ -490,7 +490,7 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
     res.json({ success: true, message: `Member ${finalName} updated successfully.` });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: 'Failed to update member.' });
+    res.status(500).json({ error: 'Failed to update member: ' + err.message });
   }
 });
 
