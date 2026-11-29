@@ -476,15 +476,15 @@ const path = require('path');
 const fs = require('fs');
 app.use(express.static(__dirname));
 
-// Root route directly sends bundled index.html
+// Root route directly sends bundled client.html
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
+  res.sendFile(path.join(__dirname, 'client.html'));
 });
 
 // Fallback for any SPA route
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api/')) return next();
-  res.sendFile(path.join(__dirname, 'index.html'));
+  res.sendFile(path.join(__dirname, 'client.html'));
 });
 
 // Export Express App for Vercel Serverless Function
