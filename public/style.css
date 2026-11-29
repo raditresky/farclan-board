@@ -1059,6 +1059,13 @@ input[type="number"] {
   border-radius: 4px;
 }
 
+.input-preview-badge.badge-diff {
+  color: #0d8244;
+  background: #eefdf3;
+  border-color: rgba(13, 130, 68, 0.25);
+  font-weight: 800;
+}
+
 .quick-chip-row {
   display: flex;
   align-items: center;

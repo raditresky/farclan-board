@@ -571,12 +571,24 @@ window.openEditMember = function(memberId) {
   editAvailSpins.value = m.available_spins !== undefined ? m.available_spins : (m.spins || 0);
   editUsedSpins.value = m.used_spins !== undefined ? m.used_spins : 0;
 
-  // Cumulative all-time
-  document.getElementById('editTotalExp').value = m.exp !== undefined ? m.exp : (m.total_exp || 0);
-  document.getElementById('editTotalGems').value = m.gems !== undefined ? m.gems : (m.total_gems || 0);
+  // Cumulative all-time baseline trackers
+  const baseTotalExp = m.exp !== undefined ? m.exp : (m.total_exp || 0);
+  const baseWeeklyExp = m.weekly_exp || 0;
+  const editTotalExpInput = document.getElementById('editTotalExp');
+  const editWeeklyExpInput = document.getElementById('editWeeklyExp');
+  const expDiffBadge = document.getElementById('expDiffBadge');
 
-  // Weekly stats
-  document.getElementById('editWeeklyExp').value = m.weekly_exp || 0;
+  editTotalExpInput.value = baseTotalExp;
+  editTotalExpInput.dataset.original = baseTotalExp;
+  editWeeklyExpInput.value = baseWeeklyExp;
+  editWeeklyExpInput.dataset.original = baseWeeklyExp;
+
+  if (expDiffBadge) {
+    expDiffBadge.style.display = 'none';
+    expDiffBadge.textContent = '+0 Weekly';
+  }
+
+  document.getElementById('editTotalGems').value = m.gems !== undefined ? m.gems : (m.total_gems || 0);
   document.getElementById('editWeeklyGems').value = m.weekly_gems || 0;
 
   // Title counters
@@ -603,6 +615,38 @@ function updateInputPreviews() {
 
 document.getElementById('editAddExp').addEventListener('input', updateInputPreviews);
 document.getElementById('editAddGems').addEventListener('input', updateInputPreviews);
+
+// Live EXP difference calculation and auto-sync with Weekly EXP
+const editTotalExpInput = document.getElementById('editTotalExp');
+const editWeeklyExpInput = document.getElementById('editWeeklyExp');
+const expDiffBadge = document.getElementById('expDiffBadge');
+
+if (editTotalExpInput) {
+  editTotalExpInput.addEventListener('input', () => {
+    const originalTotal = parseInt(editTotalExpInput.dataset.original, 10) || 0;
+    const originalWeekly = parseInt(editWeeklyExpInput.dataset.original, 10) || 0;
+    const newTotal = parseInt(editTotalExpInput.value, 10) || 0;
+    const diff = newTotal - originalTotal;
+
+    if (diff > 0) {
+      if (expDiffBadge) {
+        expDiffBadge.style.display = 'inline-block';
+        expDiffBadge.className = 'input-preview-badge badge-diff';
+        expDiffBadge.textContent = `+${formatNum(diff)} to Weekly`;
+      }
+      if (editWeeklyExpInput) {
+        editWeeklyExpInput.value = Math.max(0, originalWeekly + diff);
+      }
+    } else {
+      if (expDiffBadge) {
+        expDiffBadge.style.display = 'none';
+      }
+      if (editWeeklyExpInput) {
+        editWeeklyExpInput.value = originalWeekly;
+      }
+    }
+  });
+}
 
 // Delegate quick chips (+10k, +50k, +100k, +1M, etc.)
 document.addEventListener('click', (e) => {
