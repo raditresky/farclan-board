@@ -1,0 +1,405 @@
+require('dotenv').config();
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const cookieParser = require('cookie-parser');
+const { getDbPool, getThresholdForRank, evaluateGemsAudit } = require('../db_tidb');
+const { handleRankChange, calculateExpAddition } = require('../clanLogic');
+
+const app = express();
+const JWT_SECRET = process.env.JWT_SECRET || 'farclan_pixelworlds_jwt_super_secret_9988';
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
+
+// Helper authentication via JWT Cookie (Serverless friendly)
+function requireAdmin(req, res, next) {
+  const token = req.cookies.admin_token || (req.headers.authorization && req.headers.authorization.split(' ')[1]);
+  if (!token) {
+    return res.status(401).json({ error: 'Unauthorized. Please login as admin.' });
+  }
+
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    req.admin = decoded;
+    return next();
+  } catch (err) {
+    return res.status(401).json({ error: 'Session expired or invalid. Please login again.' });
+  }
+}
+
+// Build earned title badges helper
+function buildAllTimeTitleBadges(m) {
+  const titles = [];
+  const mvpCount = m.mvp_count || 0;
+  const top2Count = m.top2_count || 0;
+  const top3Count = m.top3_count || 0;
+
+  if (mvpCount > 0) {
+    titles.push({
+      tier: 'top-1',
+      label: mvpCount > 1 ? `Clan MVP ${mvpCount}x` : 'Clan MVP'
+    });
+  }
+  if (top2Count > 0) {
+    titles.push({
+      tier: 'top-2',
+      label: top2Count > 1 ? `Top 2 ${top2Count}x` : 'Top 2'
+    });
+  }
+  if (top3Count > 0) {
+    titles.push({
+      tier: 'top-3',
+      label: top3Count > 1 ? `Top 3 ${top3Count}x` : 'Top 3'
+    });
+  }
+
+  return titles;
+}
+
+// 1. Cycle Info
+app.get('/api/cycle-info', async (req, res) => {
+  try {
+    const pool = getDbPool();
+    const [rows] = await pool.query('SELECT * FROM cycle_settings WHERE setting_key = "clan_cycle" LIMIT 1');
+    if (rows.length === 0) {
+      return res.json({
+        weekNumber: 1,
+        cycleDateRange: 'Nov 24 - Nov 30, 2026',
+        end_datetime: '2026-11-29T23:59:59.999Z'
+      });
+    }
+    const c = rows[0];
+    res.json({
+      weekNumber: c.week_number,
+      cycleDateRange: c.cycle_date_range,
+      end_datetime: c.end_datetime
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Database connection failed. Please check TiDB settings.' });
+  }
+});
+
+// 2. All-Time Leaderboard
+app.get('/api/leaderboard/all-time', async (req, res) => {
+  try {
+    const pool = getDbPool();
+    const [members] = await pool.query('SELECT * FROM members ORDER BY total_exp DESC, total_gems DESC');
+
+    const formatted = members.map((m, idx) => ({
+      position: idx + 1,
+      id: m.id,
+      name: m.name,
+      rank: m.rank,
+      exp: m.total_exp || 0,
+      gems: m.total_gems || 0,
+      days_in_clan: m.days_in_clan !== undefined ? m.days_in_clan : 1,
+      available_spins: m.current_spins || 0,
+      used_spins: m.used_spins || 0,
+      exp_progress: m.exp_progress_for_spin || 0,
+      next_spin_threshold: getThresholdForRank(m.rank),
+      allTimeTitles: buildAllTimeTitleBadges(m)
+    }));
+
+    res.json({ members: formatted });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to retrieve all-time leaderboard.' });
+  }
+});
+
+// 3. Weekly Contribution Leaderboard
+app.get('/api/leaderboard/weekly', async (req, res) => {
+  try {
+    const pool = getDbPool();
+    const [members] = await pool.query('SELECT * FROM members WHERE `rank` != "Leader" ORDER BY weekly_exp DESC, weekly_gems DESC');
+
+    const formatted = members.map((m, idx) => {
+      const pos = idx + 1;
+      const weeklyExp = m.weekly_exp || 0;
+      const weeklyGems = m.weekly_gems || 0;
+      const totalGems = m.total_gems || 0;
+      const days = m.days_in_clan !== undefined ? m.days_in_clan : 1;
+
+      const audit = evaluateGemsAudit(totalGems, days, weeklyExp, m.rank);
+
+      // Clean single title for top 3 in weekly view
+      const weeklyTitles = [];
+      if (pos === 1) weeklyTitles.push({ tier: 'top-1', label: 'Clan MVP' });
+      else if (pos === 2) weeklyTitles.push({ tier: 'top-2', label: 'Top 2' });
+      else if (pos === 3) weeklyTitles.push({ tier: 'top-3', label: 'Top 3' });
+
+      return {
+        position: pos,
+        id: m.id,
+        name: m.name,
+        rank: m.rank,
+        days_in_clan: days,
+        weekly_exp: weeklyExp,
+        weekly_gems: weeklyGems,
+        total_exp: m.total_exp || 0,
+        total_gems: totalGems,
+        current_spins: m.current_spins || 0,
+        used_spins: m.used_spins || 0,
+        available_spins: m.current_spins || 0,
+        exp_progress: m.exp_progress_for_spin || 0,
+        next_spin_threshold: getThresholdForRank(m.rank),
+        mvp_count: m.mvp_count || 0,
+        top2_count: m.top2_count || 0,
+        top3_count: m.top3_count || 0,
+        target_gems: audit.targetGems,
+        gems_deficit: audit.deficit,
+        warning_kick: audit.isWarningKick,
+        warning_reasons: audit.warningReasons,
+        safe: audit.safe,
+        titleBadges: weeklyTitles
+      };
+    });
+
+    res.json({ members: formatted });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to retrieve weekly contribution leaderboard.' });
+  }
+});
+
+// 4. Auth Status
+app.get('/api/auth/status', (req, res) => {
+  const token = req.cookies.admin_token;
+  if (!token) return res.json({ isAdmin: false, username: null });
+
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    res.json({ isAdmin: true, username: decoded.username });
+  } catch (err) {
+    res.json({ isAdmin: false, username: null });
+  }
+});
+
+// 5. Auth Login
+app.post('/api/auth/login', async (req, res) => {
+  const { username, password } = req.body;
+  if (!username || !password) {
+    return res.status(400).json({ error: 'Username and password are required.' });
+  }
+
+  try {
+    const pool = getDbPool();
+    const [rows] = await pool.query('SELECT * FROM admins WHERE username = ? LIMIT 1', [username]);
+    if (rows.length === 0 || !bcrypt.compareSync(password, rows[0].password_hash)) {
+      return res.status(401).json({ error: 'Invalid username or password.' });
+    }
+
+    const token = jwt.sign({ username: rows[0].username, id: rows[0].id }, JWT_SECRET, { expiresIn: '7d' });
+    res.cookie('admin_token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000
+    });
+
+    res.json({ success: true, message: 'Logged in successfully as admin.', username: rows[0].username });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Authentication database error.' });
+  }
+});
+
+// 6. Auth Logout
+app.post('/api/auth/logout', (req, res) => {
+  res.clearCookie('admin_token');
+  res.json({ success: true, message: 'Logged out successfully.' });
+});
+
+// 7. Add Member
+app.post('/api/admin/members', requireAdmin, async (req, res) => {
+  const { name, rank, total_exp, total_gems, current_spins, used_spins, days_in_clan } = req.body;
+  if (!name || !rank) return res.status(400).json({ error: 'Member name and rank are required.' });
+
+  try {
+    const pool = getDbPool();
+    const expNum = parseInt(total_exp, 10) || 0;
+    const gemsNum = parseInt(total_gems, 10) || 0;
+    const spinsNum = parseInt(current_spins, 10) || 0;
+    const usedSpinsNum = parseInt(used_spins, 10) || 0;
+    const daysNum = Math.max(1, parseInt(days_in_clan, 10) || 1);
+    const id = 'mem_' + Date.now() + Math.random().toString(36).substring(2, 7);
+
+    const threshold = getThresholdForRank(rank);
+    const progress = expNum % threshold;
+
+    const sql = `
+      INSERT INTO members (
+        \`id\`, \`name\`, \`rank\`, \`total_exp\`, \`total_gems\`, \`days_in_clan\`,
+        \`current_spins\`, \`used_spins\`, \`exp_progress_for_spin\`,
+        \`weekly_exp\`, \`weekly_gems\`, \`mvp_count\`, \`top2_count\`, \`top3_count\`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 0)
+    `;
+    await pool.execute(sql, [id, name.trim(), rank, expNum, gemsNum, daysNum, spinsNum, usedSpinsNum, progress]);
+
+    res.json({ success: true, message: 'Member added successfully.', memberId: id });
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') {
+      return res.status(400).json({ error: 'A member with this name already exists.' });
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Failed to add member.' });
+  }
+});
+
+// 8. Edit Member
+app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  const {
+    name, rank, total_exp, total_gems, current_spins, used_spins,
+    weekly_exp, weekly_gems, add_exp, add_gems, days_in_clan,
+    mvp_count, top2_count, top3_count
+  } = req.body;
+
+  try {
+    const pool = getDbPool();
+    const [rows] = await pool.query('SELECT * FROM members WHERE id = ? LIMIT 1', [id]);
+    if (rows.length === 0) return res.status(404).json({ error: 'Member not found.' });
+
+    const member = rows[0];
+    let finalName = name ? name.trim() : member.name;
+    let finalRank = rank || member.rank;
+    let finalSpins = member.current_spins || 0;
+    let finalUsedSpins = member.used_spins || 0;
+    let finalProgress = member.exp_progress_for_spin || 0;
+    let finalTotalExp = member.total_exp || 0;
+    let finalTotalGems = member.total_gems || 0;
+    let finalWeeklyExp = member.weekly_exp || 0;
+    let finalWeeklyGems = member.weekly_gems || 0;
+    let finalDays = member.days_in_clan !== undefined ? member.days_in_clan : 1;
+    let finalMvp = member.mvp_count || 0;
+    let finalTop2 = member.top2_count || 0;
+    let finalTop3 = member.top3_count || 0;
+
+    if (days_in_clan !== undefined && days_in_clan !== '') finalDays = Math.max(0, parseInt(days_in_clan, 10));
+    if (mvp_count !== undefined && mvp_count !== '') finalMvp = Math.max(0, parseInt(mvp_count, 10));
+    if (top2_count !== undefined && top2_count !== '') finalTop2 = Math.max(0, parseInt(top2_count, 10));
+    if (top3_count !== undefined && top3_count !== '') finalTop3 = Math.max(0, parseInt(top3_count, 10));
+
+    // Handle rank change promotion
+    if (finalRank !== member.rank) {
+      const promotionRes = handleRankChange(member.rank, finalRank, finalSpins, finalProgress);
+      finalSpins = promotionRes.newSpins;
+      finalProgress = promotionRes.newProgress;
+    }
+
+    if (current_spins !== undefined && current_spins !== '') finalSpins = Math.max(0, parseInt(current_spins, 10));
+    if (used_spins !== undefined && used_spins !== '') finalUsedSpins = Math.max(0, parseInt(used_spins, 10));
+
+    if (total_exp !== undefined && total_exp !== '') {
+      const newTotal = Math.max(0, parseInt(total_exp, 10));
+      const expDiff = newTotal - finalTotalExp;
+      if (expDiff > 0) finalWeeklyExp += expDiff;
+      finalTotalExp = newTotal;
+    }
+    if (total_gems !== undefined && total_gems !== '') finalTotalGems = Math.max(0, parseInt(total_gems, 10));
+    if (weekly_exp !== undefined && weekly_exp !== '') finalWeeklyExp = Math.max(0, parseInt(weekly_exp, 10));
+    if (weekly_gems !== undefined && weekly_gems !== '') finalWeeklyGems = Math.max(0, parseInt(weekly_gems, 10));
+
+    // Quick Increment
+    if (add_exp !== undefined && parseInt(add_exp, 10) !== 0) {
+      const expToAdd = parseInt(add_exp, 10);
+      const expRes = calculateExpAddition(finalRank, expToAdd, finalSpins, finalProgress, finalTotalExp);
+      finalTotalExp = expRes.newTotalExp;
+      finalSpins = expRes.newSpins;
+      finalProgress = expRes.newProgress;
+      finalWeeklyExp = Math.max(0, finalWeeklyExp + expToAdd);
+    }
+    if (add_gems !== undefined && parseInt(add_gems, 10) !== 0) {
+      const gemsToAdd = parseInt(add_gems, 10);
+      finalTotalGems = Math.max(0, finalTotalGems + gemsToAdd);
+      finalWeeklyGems = Math.max(0, finalWeeklyGems + gemsToAdd);
+    }
+
+    const updateSql = `
+      UPDATE members SET
+        \`name\` = ?, \`rank\` = ?, \`total_exp\` = ?, \`total_gems\` = ?, \`days_in_clan\` = ?,
+        \`current_spins\` = ?, \`used_spins\` = ?, \`exp_progress_for_spin\` = ?,
+        \`weekly_exp\` = ?, \`weekly_gems\` = ?, \`mvp_count\` = ?, \`top2_count\` = ?, \`top3_count\` = ?
+      WHERE \`id\` = ?
+    `;
+    await pool.execute(updateSql, [
+      finalName, finalRank, finalTotalExp, finalTotalGems, finalDays,
+      finalSpins, finalUsedSpins, finalProgress,
+      finalWeeklyExp, finalWeeklyGems, finalMvp, finalTop2, finalTop3,
+      id
+    ]);
+
+    res.json({ success: true, message: `Member ${finalName} updated successfully.` });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to update member.' });
+  }
+});
+
+// 9. Delete Member
+app.delete('/api/admin/members/:id', requireAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const pool = getDbPool();
+    await pool.execute('DELETE FROM members WHERE id = ?', [id]);
+    res.json({ success: true, message: 'Member deleted successfully.' });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to delete member.' });
+  }
+});
+
+// 10. Reset Weekly
+app.post('/api/admin/reset-weekly', requireAdmin, async (req, res) => {
+  const { weekNumber, cycleDateRange, end_datetime } = req.body;
+
+  try {
+    const pool = getDbPool();
+    const [sorted] = await pool.query('SELECT * FROM members WHERE rank != "Leader" ORDER BY weekly_exp DESC, weekly_gems DESC');
+
+    for (let i = 0; i < sorted.length; i++) {
+      const m = sorted[i];
+      const pos = i + 1;
+
+      let addMvp = (pos === 1) ? 1 : 0;
+      let addTop2 = (pos === 2) ? 1 : 0;
+      let addTop3 = (pos === 3) ? 1 : 0;
+
+      await pool.execute(`
+        UPDATE members SET
+          weekly_exp = 0,
+          weekly_gems = 0,
+          mvp_count = mvp_count + ?,
+          top2_count = top2_count + ?,
+          top3_count = top3_count + ?
+        WHERE id = ?
+      `, [addMvp, addTop2, addTop3, m.id]);
+    }
+
+    // Reset leader weekly
+    await pool.execute('UPDATE members SET weekly_exp = 0, weekly_gems = 0 WHERE `rank` = "Leader"');
+
+    // Update cycle
+    const nextWeek = parseInt(weekNumber, 10) || 1;
+    const updateCycleSql = `
+      INSERT INTO cycle_settings (setting_key, week_number, cycle_date_range, end_datetime)
+      VALUES ('clan_cycle', ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        week_number = VALUES(week_number),
+        cycle_date_range = VALUES(cycle_date_range),
+        end_datetime = VALUES(end_datetime);
+    `;
+    await pool.execute(updateCycleSql, [nextWeek, cycleDateRange || '', end_datetime || new Date().toISOString()]);
+
+    res.json({ success: true, message: 'Weekly cycle reset and top title streaks incremented successfully.' });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to reset week.' });
+  }
+});
+
+// Export Express App for Vercel Serverless Function
+module.exports = app;

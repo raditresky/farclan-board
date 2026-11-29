@@ -1,0 +1,22 @@
+{
+  "name": "farclan-leaderboard",
+  "version": "1.0.0",
+  "description": "Pixel Worlds Clan Leaderboard with mobile view, spin calculator, and admin panel",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^11.8.1",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "express-session": "^1.19.0",
+    "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.24.6",
+    "nedb-promises": "^6.2.4"
+  }
+}
