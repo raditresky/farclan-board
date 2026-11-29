@@ -58,6 +58,91 @@ function buildAllTimeTitleBadges(m) {
   return titles;
 }
 
+// ONE-TIME SETUP: Create all tables and insert default data
+// Call once from browser: https://farclan-board.vercel.app/api/setup-db
+// REMOVE THIS ENDPOINT AFTER RUNNING
+app.get('/api/setup-db', async (req, res) => {
+  try {
+    const pool = getDbPool();
+
+    await pool.execute(`
+      CREATE TABLE IF NOT EXISTS \`members\` (
+        \`id\`                    VARCHAR(64)   NOT NULL,
+        \`name\`                  VARCHAR(100)  NOT NULL,
+        \`rank\`                  VARCHAR(50)   NOT NULL DEFAULT 'Member',
+        \`total_exp\`             BIGINT        NOT NULL DEFAULT 0,
+        \`total_gems\`            BIGINT        NOT NULL DEFAULT 0,
+        \`weekly_exp\`            BIGINT        NOT NULL DEFAULT 0,
+        \`weekly_gems\`           BIGINT        NOT NULL DEFAULT 0,
+        \`days_in_clan\`          INT           NOT NULL DEFAULT 1,
+        \`gems_active_days\`      INT                    DEFAULT NULL,
+        \`current_spins\`         INT           NOT NULL DEFAULT 0,
+        \`used_spins\`            INT           NOT NULL DEFAULT 0,
+        \`exp_progress_for_spin\` INT           NOT NULL DEFAULT 0,
+        \`mvp_count\`             INT           NOT NULL DEFAULT 0,
+        \`top2_count\`            INT           NOT NULL DEFAULT 0,
+        \`top3_count\`            INT           NOT NULL DEFAULT 0,
+        \`created_at\`            TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (\`id\`),
+        UNIQUE KEY \`uq_name\` (\`name\`)
+      )
+    `);
+
+    await pool.execute(`
+      CREATE TABLE IF NOT EXISTS \`admins\` (
+        \`id\`            INT           NOT NULL AUTO_INCREMENT,
+        \`username\`      VARCHAR(100)  NOT NULL,
+        \`password_hash\` VARCHAR(255)  NOT NULL,
+        \`created_at\`    TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (\`id\`),
+        UNIQUE KEY \`uq_username\` (\`username\`)
+      )
+    `);
+
+    await pool.execute(`
+      CREATE TABLE IF NOT EXISTS \`cycle_settings\` (
+        \`setting_key\`       VARCHAR(50)   NOT NULL,
+        \`week_number\`       INT           NOT NULL DEFAULT 1,
+        \`cycle_date_range\`  VARCHAR(100)  NOT NULL DEFAULT '',
+        \`end_datetime\`      VARCHAR(50)   NOT NULL DEFAULT '',
+        \`last_midnight_utc\` VARCHAR(10)   NOT NULL DEFAULT '',
+        PRIMARY KEY (\`setting_key\`)
+      )
+    `);
+
+    // Insert default admin (password: akukuntulfarclan123!)
+    await pool.execute(`
+      INSERT INTO \`admins\` (\`username\`, \`password_hash\`)
+      VALUES ('admin', '$2a$10$pKS7s4r1S6ybBU3go3dY0OTPJQntvTy8njdx5kIKrlt3FIP1KjfV.')
+      ON DUPLICATE KEY UPDATE \`username\` = \`username\`
+    `);
+
+    // Insert default cycle
+    await pool.execute(`
+      INSERT INTO \`cycle_settings\` (\`setting_key\`, \`week_number\`, \`cycle_date_range\`, \`end_datetime\`, \`last_midnight_utc\`)
+      VALUES ('clan_cycle', 1, 'Nov 24 - Nov 30, 2026', '2026-11-30T23:59:59.999Z', '2026-11-29')
+      ON DUPLICATE KEY UPDATE \`setting_key\` = \`setting_key\`
+    `);
+
+    const [memberCount] = await pool.query('SELECT COUNT(*) as cnt FROM members');
+    const [adminCount] = await pool.query('SELECT COUNT(*) as cnt FROM admins');
+    const [cycleCount] = await pool.query('SELECT COUNT(*) as cnt FROM cycle_settings');
+
+    res.json({
+      status: 'Database setup complete!',
+      tables_created: ['members', 'admins', 'cycle_settings'],
+      row_counts: {
+        members: memberCount[0].cnt,
+        admins: adminCount[0].cnt,
+        cycle_settings: cycleCount[0].cnt
+      },
+      note: 'Remove /api/setup-db endpoint from api/index.js after this.'
+    });
+  } catch (err) {
+    res.status(500).json({ status: 'Setup failed', error: err.message, code: err.code });
+  }
+});
+
 // Diagnostic endpoint to check environment variables and TiDB connectivity
 app.get('/api/debug-db', async (req, res) => {
   const envCheck = {
