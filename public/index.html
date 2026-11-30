@@ -343,51 +343,6 @@
           </div>
         </div>
 
-        <!-- Section: Quick Increment (+EXP / +Gems) -->
-        <div class="edit-section quick-inc-box">
-          <div class="section-title-row">
-            <span class="material-symbols-outlined text-[18px]">bolt</span>
-            <span class="section-title">Quick Deposit (+EXP / +Gems)</span>
-          </div>
-          
-          <!-- EXP Input with Fast Increment Pills -->
-          <div class="form-group" style="margin-bottom: 12px;">
-            <div style="display: flex; justify-content: space-between; align-items: baseline;">
-              <label class="form-label" for="editAddExp" style="margin-bottom: 4px;">+ Add EXP</label>
-              <span id="previewExpFormatted" class="input-preview-badge">0</span>
-            </div>
-            <input type="number" id="editAddExp" class="form-input" placeholder="0" min="0">
-            <div class="quick-chip-row" data-target="editAddExp">
-              <button type="button" class="quick-chip" data-val="10000">+10k</button>
-              <button type="button" class="quick-chip" data-val="50000">+50k</button>
-              <button type="button" class="quick-chip" data-val="100000">+100k</button>
-              <button type="button" class="quick-chip" data-val="150000">+150k</button>
-              <button type="button" class="quick-chip" data-val="200000">+200k</button>
-              <button type="button" class="quick-chip" data-val="1000000">+1M</button>
-              <button type="button" class="quick-chip-clear" data-target="editAddExp">Clear</button>
-            </div>
-          </div>
-
-          <!-- Gems Input with Fast Increment Pills -->
-          <div class="form-group" style="margin-bottom: 0;">
-            <div style="display: flex; justify-content: space-between; align-items: baseline;">
-              <label class="form-label" for="editAddGems" style="margin-bottom: 4px;">+ Add Gems</label>
-              <span id="previewGemsFormatted" class="input-preview-badge">0</span>
-            </div>
-            <input type="number" id="editAddGems" class="form-input" placeholder="0" min="0">
-            <div class="quick-chip-row" data-target="editAddGems">
-              <button type="button" class="quick-chip" data-val="1000">+1k</button>
-              <button type="button" class="quick-chip" data-val="5000">+5k</button>
-              <button type="button" class="quick-chip" data-val="7000">+7k</button>
-              <button type="button" class="quick-chip" data-val="10000">+10k</button>
-              <button type="button" class="quick-chip" data-val="20000">+20k</button>
-              <button type="button" class="quick-chip" data-val="50000">+50k</button>
-              <button type="button" class="quick-chip-clear" data-target="editAddGems">Clear</button>
-            </div>
-          </div>
-          <div class="form-helper" style="margin-top: 8px;">Adding EXP calculates spins automatically and increments Weekly EXP. Click the quick chips to add exact values without counting zeros.</div>
-        </div>
-
         <!-- Section: All-Time Direct Overrides -->
         <div class="edit-section">
           <div class="section-title-row">
@@ -401,11 +356,15 @@
                 <span id="expDiffBadge" class="input-preview-badge" style="display: none;">+0 Weekly</span>
               </div>
               <input type="number" id="editTotalExp" class="form-input" min="0">
-              <div class="form-helper">Changing this automatically calculates and adds the difference to Weekly EXP.</div>
+              <div class="form-helper">Input EXP all-time di sini otomatis menghitung selisih ke Weekly EXP dan mengonversi spin balance.</div>
             </div>
             <div class="form-group">
-              <label class="form-label" for="editTotalGems">Lifetime Total Gems</label>
+              <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px;">
+                <label class="form-label" for="editTotalGems" style="margin-bottom: 0;">Lifetime Total Gems</label>
+                <span id="gemsDiffBadge" class="input-preview-badge" style="display: none;">+0 Weekly</span>
+              </div>
               <input type="number" id="editTotalGems" class="form-input" min="0">
+              <div class="form-helper">Input Gems all-time di sini otomatis menghitung selisih ke Weekly Gems.</div>
             </div>
           </div>
         </div>

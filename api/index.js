@@ -451,10 +451,22 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
     if (total_exp !== undefined && total_exp !== '') {
       const newTotal = Math.max(0, parseInt(total_exp, 10));
       const expDiff = newTotal - finalTotalExp;
-      if (expDiff > 0) finalWeeklyExp += expDiff;
+      if (expDiff > 0) {
+        const expRes = calculateExpAddition(finalRank, expDiff, finalSpins, finalProgress, finalTotalExp);
+        finalSpins = expRes.newSpins;
+        finalProgress = expRes.newProgress;
+        finalWeeklyExp += expDiff;
+      }
       finalTotalExp = newTotal;
     }
-    if (total_gems !== undefined && total_gems !== '') finalTotalGems = Math.max(0, parseInt(total_gems, 10));
+    if (total_gems !== undefined && total_gems !== '') {
+      const newTotalGems = Math.max(0, parseInt(total_gems, 10));
+      const gemsDiff = newTotalGems - finalTotalGems;
+      if (gemsDiff > 0) {
+        finalWeeklyGems += gemsDiff;
+      }
+      finalTotalGems = newTotalGems;
+    }
     if (weekly_exp !== undefined && weekly_exp !== '') finalWeeklyExp = Math.max(0, parseInt(weekly_exp, 10));
     if (weekly_gems !== undefined && weekly_gems !== '') finalWeeklyGems = Math.max(0, parseInt(weekly_gems, 10));
 

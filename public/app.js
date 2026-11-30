@@ -567,13 +567,23 @@ window.openEditMember = function(memberId) {
     btn.classList.toggle('active', btn.dataset.rank === m.rank);
   });
 
-  // Spin balances
-  editAvailSpins.value = m.available_spins !== undefined ? m.available_spins : (m.spins || 0);
-  editUsedSpins.value = m.used_spins !== undefined ? m.used_spins : 0;
-
-  // Cumulative all-time baseline trackers
+  // Spin balances & baseline trackers
+  const baseAvailSpins = m.available_spins !== undefined ? m.available_spins : (m.spins || 0);
+  const baseUsedSpins = m.used_spins !== undefined ? m.used_spins : 0;
   const baseTotalExp = m.exp !== undefined ? m.exp : (m.total_exp || 0);
   const baseWeeklyExp = m.weekly_exp || 0;
+  const baseTotalGems = m.gems !== undefined ? m.gems : (m.total_gems || 0);
+  const baseWeeklyGems = m.weekly_gems || 0;
+  const baseProgress = m.exp_progress || m.exp_progress_for_spin || 0;
+
+  editAvailSpins.value = baseAvailSpins;
+  editAvailSpins.dataset.original = baseAvailSpins;
+  editUsedSpins.value = baseUsedSpins;
+  editUsedSpins.dataset.original = baseUsedSpins;
+
+  editMemberModal.dataset.memberRank = m.rank || 'Member';
+  editMemberModal.dataset.baseExpProgress = baseProgress;
+
   const editTotalExpInput = document.getElementById('editTotalExp');
   const editWeeklyExpInput = document.getElementById('editWeeklyExp');
   const expDiffBadge = document.getElementById('expDiffBadge');
@@ -588,35 +598,35 @@ window.openEditMember = function(memberId) {
     expDiffBadge.textContent = '+0 Weekly';
   }
 
-  document.getElementById('editTotalGems').value = m.gems !== undefined ? m.gems : (m.total_gems || 0);
-  document.getElementById('editWeeklyGems').value = m.weekly_gems || 0;
+  const editTotalGemsInput = document.getElementById('editTotalGems');
+  const editWeeklyGemsInput = document.getElementById('editWeeklyGems');
+  const gemsDiffBadge = document.getElementById('gemsDiffBadge');
+
+  editTotalGemsInput.value = baseTotalGems;
+  editTotalGemsInput.dataset.original = baseTotalGems;
+  editWeeklyGemsInput.value = baseWeeklyGems;
+  editWeeklyGemsInput.dataset.original = baseWeeklyGems;
+
+  if (gemsDiffBadge) {
+    gemsDiffBadge.style.display = 'none';
+    gemsDiffBadge.textContent = '+0 Weekly';
+  }
 
   // Title counters
   if (editMvpCount) editMvpCount.value = m.mvp_count || m.mvp_streak || 0;
   if (editTop2Count) editTop2Count.value = m.top2_count || m.top2_streak || 0;
   if (editTop3Count) editTop3Count.value = m.top3_count || m.top3_streak || 0;
 
-  document.getElementById('editAddExp').value = '';
-  document.getElementById('editAddGems').value = '';
-  updateInputPreviews();
 
   openModal(editMemberModal);
 };
 
-// Formatted number live preview for inputs
-function updateInputPreviews() {
-  const expVal = parseInt(document.getElementById('editAddExp').value, 10) || 0;
-  const gemsVal = parseInt(document.getElementById('editAddGems').value, 10) || 0;
-  const expPreview = document.getElementById('previewExpFormatted');
-  const gemsPreview = document.getElementById('previewGemsFormatted');
-  if (expPreview) expPreview.textContent = formatNum(expVal);
-  if (gemsPreview) gemsPreview.textContent = formatNum(gemsVal);
+// Helper: spin threshold per rank
+function getSpinThreshold(rank) {
+  return ['Veteran', 'Elder', 'Co Leader', 'Leader'].includes(rank) ? 150000 : 200000;
 }
 
-document.getElementById('editAddExp').addEventListener('input', updateInputPreviews);
-document.getElementById('editAddGems').addEventListener('input', updateInputPreviews);
-
-// Live EXP difference calculation and auto-sync with Weekly EXP
+// Live EXP difference calculation, Weekly EXP sync, and Auto Spin conversion
 const editTotalExpInput = document.getElementById('editTotalExp');
 const editWeeklyExpInput = document.getElementById('editWeeklyExp');
 const expDiffBadge = document.getElementById('expDiffBadge');
@@ -625,17 +635,30 @@ if (editTotalExpInput) {
   editTotalExpInput.addEventListener('input', () => {
     const originalTotal = parseInt(editTotalExpInput.dataset.original, 10) || 0;
     const originalWeekly = parseInt(editWeeklyExpInput.dataset.original, 10) || 0;
+    const originalAvailSpins = parseInt(editAvailSpins.dataset.original, 10) || 0;
+    const baseProgress = parseInt(editMemberModal.dataset.baseExpProgress, 10) || 0;
+    const currentRank = document.getElementById('editMemberRank').value || editMemberModal.dataset.memberRank || 'Member';
+    const threshold = getSpinThreshold(currentRank);
+
     const newTotal = parseInt(editTotalExpInput.value, 10) || 0;
     const diff = newTotal - originalTotal;
 
     if (diff > 0) {
+      // Calculate spins earned from this difference
+      const totalEarnedExp = baseProgress + diff;
+      const earnedSpins = Math.floor(totalEarnedExp / threshold);
+
       if (expDiffBadge) {
         expDiffBadge.style.display = 'inline-block';
         expDiffBadge.className = 'input-preview-badge badge-diff';
-        expDiffBadge.textContent = `+${formatNum(diff)} to Weekly`;
+        const spinText = earnedSpins > 0 ? ` (+${earnedSpins} Spin)` : '';
+        expDiffBadge.textContent = `+${formatNum(diff)} Weekly${spinText}`;
       }
       if (editWeeklyExpInput) {
         editWeeklyExpInput.value = Math.max(0, originalWeekly + diff);
+      }
+      if (editAvailSpins) {
+        editAvailSpins.value = Math.max(0, originalAvailSpins + earnedSpins);
       }
     } else {
       if (expDiffBadge) {
@@ -643,6 +666,41 @@ if (editTotalExpInput) {
       }
       if (editWeeklyExpInput) {
         editWeeklyExpInput.value = originalWeekly;
+      }
+      if (editAvailSpins) {
+        editAvailSpins.value = originalAvailSpins;
+      }
+    }
+  });
+}
+
+// Live Gems difference calculation and Weekly Gems sync
+const editTotalGemsInput = document.getElementById('editTotalGems');
+const editWeeklyGemsInput = document.getElementById('editWeeklyGems');
+const gemsDiffBadge = document.getElementById('gemsDiffBadge');
+
+if (editTotalGemsInput) {
+  editTotalGemsInput.addEventListener('input', () => {
+    const originalTotalGems = parseInt(editTotalGemsInput.dataset.original, 10) || 0;
+    const originalWeeklyGems = parseInt(editWeeklyGemsInput.dataset.original, 10) || 0;
+    const newTotalGems = parseInt(editTotalGemsInput.value, 10) || 0;
+    const diffGems = newTotalGems - originalTotalGems;
+
+    if (diffGems > 0) {
+      if (gemsDiffBadge) {
+        gemsDiffBadge.style.display = 'inline-block';
+        gemsDiffBadge.className = 'input-preview-badge badge-diff';
+        gemsDiffBadge.textContent = `+${formatNum(diffGems)} to Weekly`;
+      }
+      if (editWeeklyGemsInput) {
+        editWeeklyGemsInput.value = Math.max(0, originalWeeklyGems + diffGems);
+      }
+    } else {
+      if (gemsDiffBadge) {
+        gemsDiffBadge.style.display = 'none';
+      }
+      if (editWeeklyGemsInput) {
+        editWeeklyGemsInput.value = originalWeeklyGems;
       }
     }
   });
@@ -742,8 +800,6 @@ editMemberForm.addEventListener('submit', async (e) => {
   const rank = document.getElementById('editMemberRank').value;
   const days_in_clan = document.getElementById('editDaysInClan').value;
   const gems_active_days = document.getElementById('editGemsActiveDays') ? document.getElementById('editGemsActiveDays').value : undefined;
-  const add_exp = document.getElementById('editAddExp').value;
-  const add_gems = document.getElementById('editAddGems').value;
   const total_exp = document.getElementById('editTotalExp').value;
   const total_gems = document.getElementById('editTotalGems').value;
   const current_spins = editAvailSpins.value;
@@ -763,8 +819,6 @@ editMemberForm.addEventListener('submit', async (e) => {
         rank,
         days_in_clan,
         gems_active_days,
-        add_exp: add_exp ? parseInt(add_exp, 10) : undefined,
-        add_gems: add_gems ? parseInt(add_gems, 10) : undefined,
         total_exp,
         total_gems,
         current_spins,
