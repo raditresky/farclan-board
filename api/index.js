@@ -445,20 +445,21 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
       finalProgress = promotionRes.progress;
     }
 
-    if (current_spins !== undefined && current_spins !== '') finalSpins = Math.max(0, parseInt(current_spins, 10));
-    if (used_spins !== undefined && used_spins !== '') finalUsedSpins = Math.max(0, parseInt(used_spins, 10));
-
+    // Calculate total EXP diff and apply to Weekly EXP & Spin progress
     if (total_exp !== undefined && total_exp !== '') {
       const newTotal = Math.max(0, parseInt(total_exp, 10));
       const expDiff = newTotal - finalTotalExp;
       if (expDiff > 0) {
+        finalWeeklyExp += expDiff;
+        // Calculate spin conversion based on member's base progress and base spins
         const expRes = calculateExpAddition(finalRank, expDiff, finalSpins, finalProgress, finalTotalExp);
         finalSpins = expRes.newSpins;
         finalProgress = expRes.newProgress;
-        finalWeeklyExp += expDiff;
       }
       finalTotalExp = newTotal;
     }
+
+    // Calculate total Gems diff and apply to Weekly Gems
     if (total_gems !== undefined && total_gems !== '') {
       const newTotalGems = Math.max(0, parseInt(total_gems, 10));
       const gemsDiff = newTotalGems - finalTotalGems;
@@ -467,8 +468,33 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
       }
       finalTotalGems = newTotalGems;
     }
-    if (weekly_exp !== undefined && weekly_exp !== '') finalWeeklyExp = Math.max(0, parseInt(weekly_exp, 10));
-    if (weekly_gems !== undefined && weekly_gems !== '') finalWeeklyGems = Math.max(0, parseInt(weekly_gems, 10));
+
+    // Allow explicit weekly override only if user deliberately changed weekly_exp/weekly_gems
+    if (weekly_exp !== undefined && weekly_exp !== '') {
+      const reqWeekly = Math.max(0, parseInt(weekly_exp, 10));
+      // Only override if requested weekly is higher (e.g. from expDiff) or different from db base
+      if (reqWeekly !== (member.weekly_exp || 0)) {
+        finalWeeklyExp = reqWeekly;
+      }
+    }
+    if (weekly_gems !== undefined && weekly_gems !== '') {
+      const reqWeeklyGems = Math.max(0, parseInt(weekly_gems, 10));
+      if (reqWeeklyGems !== (member.weekly_gems || 0)) {
+        finalWeeklyGems = reqWeeklyGems;
+      }
+    }
+
+    // Allow manual spin override from stepper if user explicitly changed it
+    if (current_spins !== undefined && current_spins !== '') {
+      const reqSpins = Math.max(0, parseInt(current_spins, 10));
+      // If user adjusted stepper manually, use that
+      if (reqSpins !== (member.current_spins || 0)) {
+        finalSpins = reqSpins;
+      }
+    }
+    if (used_spins !== undefined && used_spins !== '') {
+      finalUsedSpins = Math.max(0, parseInt(used_spins, 10));
+    }
 
     // Quick Increment
     if (add_exp !== undefined && parseInt(add_exp, 10) !== 0) {
