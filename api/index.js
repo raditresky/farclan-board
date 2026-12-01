@@ -235,6 +235,8 @@ app.get('/api/leaderboard/all-time', async (req, res) => {
       rank: m.rank,
       exp: m.total_exp || 0,
       gems: m.total_gems || 0,
+      weekly_exp: m.weekly_exp || 0,
+      weekly_gems: m.weekly_gems || 0,
       days_in_clan: m.days_in_clan !== undefined ? m.days_in_clan : 1,
       gems_active_days: m.gems_active_days !== undefined && m.gems_active_days !== null ? m.gems_active_days : null,
       available_spins: m.current_spins || 0,
@@ -446,10 +448,12 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
     }
 
     // Calculate total EXP diff and apply to Weekly EXP & Spin progress
+    let hasExpDiff = false;
     if (total_exp !== undefined && total_exp !== '') {
       const newTotal = Math.max(0, parseInt(total_exp, 10));
       const expDiff = newTotal - finalTotalExp;
       if (expDiff > 0) {
+        hasExpDiff = true;
         finalWeeklyExp += expDiff;
         // Calculate spin conversion based on member's base progress and base spins
         const expRes = calculateExpAddition(finalRank, expDiff, finalSpins, finalProgress, finalTotalExp);
@@ -460,24 +464,25 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
     }
 
     // Calculate total Gems diff and apply to Weekly Gems
+    let hasGemsDiff = false;
     if (total_gems !== undefined && total_gems !== '') {
       const newTotalGems = Math.max(0, parseInt(total_gems, 10));
       const gemsDiff = newTotalGems - finalTotalGems;
       if (gemsDiff > 0) {
+        hasGemsDiff = true;
         finalWeeklyGems += gemsDiff;
       }
       finalTotalGems = newTotalGems;
     }
 
-    // Allow explicit weekly override only if user deliberately changed weekly_exp/weekly_gems
-    if (weekly_exp !== undefined && weekly_exp !== '') {
+    // Allow explicit weekly override only if total_exp/total_gems wasn't increased
+    if (!hasExpDiff && weekly_exp !== undefined && weekly_exp !== '') {
       const reqWeekly = Math.max(0, parseInt(weekly_exp, 10));
-      // Only override if requested weekly is higher (e.g. from expDiff) or different from db base
       if (reqWeekly !== (member.weekly_exp || 0)) {
         finalWeeklyExp = reqWeekly;
       }
     }
-    if (weekly_gems !== undefined && weekly_gems !== '') {
+    if (!hasGemsDiff && weekly_gems !== undefined && weekly_gems !== '') {
       const reqWeeklyGems = Math.max(0, parseInt(weekly_gems, 10));
       if (reqWeeklyGems !== (member.weekly_gems || 0)) {
         finalWeeklyGems = reqWeeklyGems;
