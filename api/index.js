@@ -550,6 +550,31 @@ app.delete('/api/admin/members/:id', requireAdmin, async (req, res) => {
   }
 });
 
+// Helper: Send Embed message to Discord via Bot Token
+async function sendDiscordEmbed(embed) {
+  const token = process.env.DISCORD_BOT_TOKEN;
+  const channelId = process.env.DISCORD_CHANNEL_ID;
+  if (!token || !channelId) {
+    return { skipped: true, reason: 'DISCORD_BOT_TOKEN or DISCORD_CHANNEL_ID is not configured.' };
+  }
+
+  const response = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bot ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ embeds: [embed] })
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`Discord API error (${response.status}): ${errText}`);
+  }
+
+  return { sent: true };
+}
+
 // 10. Reset Weekly
 app.post('/api/admin/reset-weekly', requireAdmin, async (req, res) => {
   const { weekNumber, cycleDateRange, end_datetime } = req.body;
@@ -560,6 +585,26 @@ app.post('/api/admin/reset-weekly', requireAdmin, async (req, res) => {
     const [sorted] = await pool.query(
       "SELECT * FROM `members` WHERE `rank` != 'Leader' ORDER BY `weekly_exp` DESC, `weekly_gems` DESC"
     );
+
+    // Send Top 3 Weekly announcement to Discord before resetting
+    try {
+      const top3 = sorted.slice(0, 3);
+      const medals = ['🥇', '🥈', '🥉'];
+      const top3Lines = top3.length > 0
+        ? top3.map((m, idx) => `${medals[idx]} **#${idx + 1} ${m.name}** (${m.rank}) — **${(m.weekly_exp || 0).toLocaleString()}** EXP | **${(m.weekly_gems || 0).toLocaleString()}** Gems`).join('\n')
+        : 'No members recorded this week.';
+
+      const unixNow = Math.floor(Date.now() / 1000);
+      await sendDiscordEmbed({
+        title: '🏆 Far Clan — Weekly Top 3 Results',
+        description: `Cycle finished on <t:${unixNow}:F>\n\n${top3Lines}`,
+        color: 0x111315,
+        footer: { text: 'Far Clan Leaderboard • Weekly Reset' },
+        timestamp: new Date().toISOString()
+      });
+    } catch (discordErr) {
+      console.warn('Discord Top 3 announcement skipped:', discordErr.message);
+    }
 
     for (let i = 0; i < sorted.length; i++) {
       const m = sorted[i];
@@ -588,6 +633,46 @@ app.post('/api/admin/reset-weekly', requireAdmin, async (req, res) => {
   } catch (err) {
     console.error('Reset weekly error:', err.message, err.code);
     res.status(500).json({ error: 'Failed to reset week: ' + err.message });
+  }
+});
+
+// 11. Announce Full Leaderboard to Discord
+app.post('/api/admin/announce-discord', requireAdmin, async (req, res) => {
+  try {
+    const pool = getDbPool();
+    const [members] = await pool.query(
+      "SELECT * FROM `members` WHERE `rank` != 'Leader' ORDER BY `weekly_exp` DESC, `weekly_gems` DESC"
+    );
+    const [cycleRows] = await pool.query('SELECT * FROM cycle_settings WHERE setting_key = "clan_cycle" LIMIT 1');
+    const cycle = cycleRows[0] || { week_number: 1, cycle_date_range: '' };
+
+    const unixNow = Math.floor(Date.now() / 1000);
+    const lines = members.map((m, idx) => {
+      const pos = idx + 1;
+      const prefix = pos === 1 ? '🥇' : pos === 2 ? '🥈' : pos === 3 ? '🥉' : `**#${pos}**`;
+      return `${prefix} **${m.name}** (${m.rank}) — **${(m.weekly_exp || 0).toLocaleString()}** EXP | **${(m.weekly_gems || 0).toLocaleString()}** Gems`;
+    });
+
+    const description = lines.length > 0
+      ? `📅 Week ${cycle.week_number} (${cycle.cycle_date_range || 'Active'})\n🕒 Snapshot: <t:${unixNow}:F>\n\n${lines.join('\n')}`
+      : 'No members found in leaderboard.';
+
+    const result = await sendDiscordEmbed({
+      title: '📊 Far Clan — Full Weekly Leaderboard',
+      description: description.slice(0, 4090),
+      color: 0x111315,
+      footer: { text: `Total Members: ${members.length} • Far Clan Leaderboard` },
+      timestamp: new Date().toISOString()
+    });
+
+    if (result.skipped) {
+      return res.status(400).json({ error: result.reason });
+    }
+
+    res.json({ success: true, message: 'Leaderboard announced to Discord successfully.' });
+  } catch (err) {
+    console.error('Announce Discord error:', err.message);
+    res.status(500).json({ error: 'Failed to announce to Discord: ' + err.message });
   }
 });
 

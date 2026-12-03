@@ -900,6 +900,29 @@ btnOpenResetWeekly.addEventListener('click', () => {
   openModal(resetWeekModal);
 });
 
+const btnAnnounceDiscord = document.getElementById('btnAnnounceDiscord');
+if (btnAnnounceDiscord) {
+  btnAnnounceDiscord.addEventListener('click', async () => {
+    const originalText = btnAnnounceDiscord.innerHTML;
+    btnAnnounceDiscord.disabled = true;
+    btnAnnounceDiscord.textContent = 'Sending...';
+    try {
+      const res = await fetch('/api/admin/announce-discord', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        showToast(data.message || 'Leaderboard announced to Discord!');
+      } else {
+        showToast(data.error || 'Failed to announce to Discord.', 'error');
+      }
+    } catch (err) {
+      showToast('Failed to connect to server.', 'error');
+    } finally {
+      btnAnnounceDiscord.disabled = false;
+      btnAnnounceDiscord.innerHTML = originalText;
+    }
+  });
+}
+
 btnCloseResetWeek.addEventListener('click', () => closeModal(resetWeekModal));
 btnCancelResetWeek.addEventListener('click', () => closeModal(resetWeekModal));
 
