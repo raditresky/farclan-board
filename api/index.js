@@ -239,6 +239,7 @@ app.get('/api/leaderboard/all-time', async (req, res) => {
       weekly_gems: m.weekly_gems || 0,
       days_in_clan: m.days_in_clan !== undefined ? m.days_in_clan : 1,
       gems_active_days: m.gems_active_days !== undefined && m.gems_active_days !== null ? m.gems_active_days : null,
+      discord_id: m.discord_id || '',
       available_spins: m.current_spins || 0,
       used_spins: m.used_spins || 0,
       exp_progress: m.exp_progress_for_spin || 0,
@@ -282,6 +283,7 @@ app.get('/api/leaderboard/weekly', async (req, res) => {
         rank: m.rank,
         days_in_clan: days,
         gems_active_days: m.gems_active_days !== undefined && m.gems_active_days !== null ? m.gems_active_days : null,
+        discord_id: m.discord_id || '',
         audit_days: auditDays,
         weekly_exp: weeklyExp,
         weekly_gems: weeklyGems,
@@ -403,7 +405,7 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
   const { id } = req.params;
   const {
     name, rank, total_exp, total_gems, current_spins, used_spins,
-    weekly_exp, weekly_gems, add_exp, add_gems, days_in_clan, gems_active_days,
+    weekly_exp, weekly_gems, add_exp, add_gems, days_in_clan, gems_active_days, discord_id,
     mvp_count, top2_count, top3_count
   } = req.body;
 
@@ -516,15 +518,17 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
       finalWeeklyGems = Math.max(0, finalWeeklyGems + gemsToAdd);
     }
 
+    const finalDiscordId = discord_id !== undefined ? (discord_id ? discord_id.trim() : null) : (member.discord_id || null);
+
     const updateSql = `
       UPDATE members SET
-        \`name\` = ?, \`rank\` = ?, \`total_exp\` = ?, \`total_gems\` = ?, \`days_in_clan\` = ?, \`gems_active_days\` = ?,
+        \`name\` = ?, \`rank\` = ?, \`total_exp\` = ?, \`total_gems\` = ?, \`days_in_clan\` = ?, \`gems_active_days\` = ?, \`discord_id\` = ?,
         \`current_spins\` = ?, \`used_spins\` = ?, \`exp_progress_for_spin\` = ?,
         \`weekly_exp\` = ?, \`weekly_gems\` = ?, \`mvp_count\` = ?, \`top2_count\` = ?, \`top3_count\` = ?
       WHERE \`id\` = ?
     `;
     await pool.execute(updateSql, [
-      finalName, finalRank, finalTotalExp, finalTotalGems, finalDays, finalGemsActiveDays,
+      finalName, finalRank, finalTotalExp, finalTotalGems, finalDays, finalGemsActiveDays, finalDiscordId,
       finalSpins, finalUsedSpins, finalProgress,
       finalWeeklyExp, finalWeeklyGems, finalMvp, finalTop2, finalTop3,
       id
@@ -636,6 +640,13 @@ app.post('/api/admin/reset-weekly', requireAdmin, async (req, res) => {
   }
 });
 
+function formatDiscordTag(m) {
+  const raw = (m.discord_id || '').trim();
+  if (!raw) return `**${m.name}**`;
+  if (/^\d{15,22}$/.test(raw)) return `**${m.name}** (<@${raw}>)`;
+  return `**${m.name}** (${raw})`;
+}
+
 // 11. Announce Full Leaderboard (EXP Only) to Discord
 app.post('/api/admin/announce-discord', requireAdmin, async (req, res) => {
   try {
@@ -650,7 +661,7 @@ app.post('/api/admin/announce-discord', requireAdmin, async (req, res) => {
     const lines = members.map((m, idx) => {
       const pos = idx + 1;
       const medal = pos === 1 ? '🥇' : pos === 2 ? '🥈' : pos === 3 ? '🥉' : `\`#${String(pos).padStart(2, '0')}\``;
-      return `${medal} **${m.name}** • \`${m.rank}\` — **${(m.weekly_exp || 0).toLocaleString()}** EXP`;
+      return `${medal} ${formatDiscordTag(m)} • \`${m.rank}\` — **${(m.weekly_exp || 0).toLocaleString()}** EXP`;
     });
 
     const result = await sendDiscordEmbed({
@@ -699,7 +710,7 @@ app.post('/api/admin/announce-warning', requireAdmin, async (req, res) => {
 
       if (audit.isWarningKick) {
         warningLines.push(
-          `⚠️ **${m.name}** \`${m.rank}\`\n` +
+          `⚠️ ${formatDiscordTag(m)} \`${m.rank}\`\n` +
           `┗ EXP: **${weeklyExp.toLocaleString()}** | Gems: **${totalGems.toLocaleString()}** / ${audit.targetGems.toLocaleString()}\n` +
           `┗ Reason: *${audit.warningReasons.join(' & ')}*`
         );
@@ -729,6 +740,59 @@ app.post('/api/admin/announce-warning', requireAdmin, async (req, res) => {
   } catch (err) {
     console.error('Announce Warning error:', err.message);
     res.status(500).json({ error: 'Failed to announce warning: ' + err.message });
+  }
+});
+
+// 13. Announce Top 5 Weekly + Rewards to Discord
+app.post('/api/admin/announce-top5', requireAdmin, async (req, res) => {
+  try {
+    const pool = getDbPool();
+    const [members] = await pool.query(
+      "SELECT * FROM `members` WHERE `rank` NOT IN ('Leader', 'Co Leader') ORDER BY `weekly_exp` DESC, `weekly_gems` DESC LIMIT 5"
+    );
+    const [cycleRows] = await pool.query('SELECT * FROM cycle_settings WHERE setting_key = "clan_cycle" LIMIT 1');
+    const cycle = cycleRows[0] || { week_number: 1, cycle_date_range: '' };
+
+    const unixNow = Math.floor(Date.now() / 1000);
+    const top5Lines = members.map((m, idx) => {
+      const pos = idx + 1;
+      const medal = pos === 1 ? '🥇' : pos === 2 ? '🥈' : pos === 3 ? '🥉' : `**#${pos}**`;
+      return `${medal} ${formatDiscordTag(m)} • \`${m.rank}\` — **${(m.weekly_exp || 0).toLocaleString()}** EXP`;
+    });
+
+    const isEligibleForVet = (m) => m && ['Rookie', 'Member'].includes(m.rank);
+    const reward1 = `🥇 **#1 Weekly:** 2x VIP Spins + Clan MVP Role${isEligibleForVet(members[0]) ? ' + Promotion to Veteran' : ''}`;
+    const reward2 = `🥈 **#2 Weekly:** 1x VIP Spin + 3x Normal Spins${isEligibleForVet(members[1]) ? ' + Promotion to Veteran' : ''}`;
+    const reward3 = `🥉 **#3 Weekly:** 1x VIP Spin${isEligibleForVet(members[2]) ? ' + Promotion to Veteran' : ''}`;
+
+    const result = await sendDiscordEmbed({
+      title: `🏆 Far Clan — Week ${cycle.week_number} Top 5 Weekly`,
+      description: [
+        `📅 **Cycle:** ${cycle.cycle_date_range || 'Active'}`,
+        `🕒 **Announced:** <t:${unixNow}:F>`,
+        '',
+        top5Lines.length > 0 ? top5Lines.join('\n') : 'No members found.'
+      ].join('\n'),
+      color: 0xf59e0b,
+      fields: [
+        {
+          name: '🎁 Weekly Rewards',
+          value: `${reward1}\n${reward2}\n${reward3}\n\n📩 *To claim your rewards, please contact **Leader** or **Co Leader**.*`,
+          inline: false
+        }
+      ],
+      footer: { text: 'Far Clan Leaderboard • Top 5 Weekly' },
+      timestamp: new Date().toISOString()
+    });
+
+    if (result.skipped) {
+      return res.status(400).json({ error: result.reason });
+    }
+
+    res.json({ success: true, message: 'Top 5 Weekly & Rewards announced to Discord!' });
+  } catch (err) {
+    console.error('Announce Top 5 error:', err.message);
+    res.status(500).json({ error: 'Failed to announce Top 5: ' + err.message });
   }
 });
 

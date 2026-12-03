@@ -567,6 +567,9 @@ window.openEditMember = function(memberId) {
     btn.classList.toggle('active', btn.dataset.rank === m.rank);
   });
 
+  const editDiscordIdInput = document.getElementById('editDiscordId');
+  if (editDiscordIdInput) editDiscordIdInput.value = m.discord_id || '';
+
   // Spin balances & baseline trackers
   const baseAvailSpins = m.available_spins !== undefined ? m.available_spins : (m.spins || 0);
   const baseUsedSpins = m.used_spins !== undefined ? m.used_spins : 0;
@@ -800,6 +803,7 @@ editMemberForm.addEventListener('submit', async (e) => {
   const rank = document.getElementById('editMemberRank').value;
   const days_in_clan = document.getElementById('editDaysInClan').value;
   const gems_active_days = document.getElementById('editGemsActiveDays') ? document.getElementById('editGemsActiveDays').value : undefined;
+  const discord_id = document.getElementById('editDiscordId') ? document.getElementById('editDiscordId').value.trim() : undefined;
   const total_exp = document.getElementById('editTotalExp').value;
   const total_gems = document.getElementById('editTotalGems').value;
   const current_spins = editAvailSpins.value;
@@ -819,6 +823,7 @@ editMemberForm.addEventListener('submit', async (e) => {
         rank,
         days_in_clan,
         gems_active_days,
+        discord_id,
         total_exp,
         total_gems,
         current_spins,
@@ -922,6 +927,7 @@ function bindDiscordAction(buttonId, endpoint, defaultError) {
 }
 
 bindDiscordAction('btnAnnounceDiscord', '/api/admin/announce-discord', 'Failed to announce to Discord.');
+bindDiscordAction('btnAnnounceTop5', '/api/admin/announce-top5', 'Failed to announce Top 5.');
 bindDiscordAction('btnAnnounceWarning', '/api/admin/announce-warning', 'Failed to announce warning.');
 
 btnCloseResetWeek.addEventListener('click', () => closeModal(resetWeekModal));
