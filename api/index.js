@@ -636,7 +636,7 @@ app.post('/api/admin/reset-weekly', requireAdmin, async (req, res) => {
   }
 });
 
-// 11. Announce Full Leaderboard to Discord
+// 11. Announce Full Leaderboard (EXP Only) to Discord
 app.post('/api/admin/announce-discord', requireAdmin, async (req, res) => {
   try {
     const pool = getDbPool();
@@ -647,56 +647,22 @@ app.post('/api/admin/announce-discord', requireAdmin, async (req, res) => {
     const cycle = cycleRows[0] || { week_number: 1, cycle_date_range: '' };
 
     const unixNow = Math.floor(Date.now() / 1000);
-    const leaderboardLines = [];
-    const warningLines = [];
-
-    members.forEach((m, idx) => {
+    const lines = members.map((m, idx) => {
       const pos = idx + 1;
-      const weeklyExp = m.weekly_exp || 0;
-      const weeklyGems = m.weekly_gems || 0;
-      const totalGems = m.total_gems || 0;
-      const days = m.days_in_clan !== undefined ? m.days_in_clan : 1;
-      const auditDays = (m.gems_active_days !== undefined && m.gems_active_days !== null) ? m.gems_active_days : days;
-      const audit = evaluateGemsAudit(totalGems, auditDays, weeklyExp, m.rank);
-
-      const medal = pos === 1 ? '🥇' : pos === 2 ? '🥈' : pos === 3 ? '🥉' : `**#${pos}**`;
-      const statusIcon = audit.isWarningKick ? '⚠️' : '✅';
-
-      leaderboardLines.push(
-        `${medal} **${m.name}** \`${m.rank}\` ${statusIcon}\n` +
-        `┗ EXP: **${weeklyExp.toLocaleString()}** • Gems: **${weeklyGems.toLocaleString()}**`
-      );
-
-      if (audit.isWarningKick) {
-        warningLines.push(`• **${m.name}** — ${audit.warningReasons.join(' & ')}`);
-      }
+      const medal = pos === 1 ? '🥇' : pos === 2 ? '🥈' : pos === 3 ? '🥉' : `\`#${String(pos).padStart(2, '0')}\``;
+      return `${medal} **${m.name}** • \`${m.rank}\` — **${(m.weekly_exp || 0).toLocaleString()}** EXP`;
     });
 
-    const leaderboardValue = leaderboardLines.length > 0
-      ? leaderboardLines.join('\n').slice(0, 1020)
-      : 'No members found.';
-
-    const warningValue = warningLines.length > 0
-      ? warningLines.join('\n').slice(0, 1020)
-      : '✅ All members are safe!';
-
     const result = await sendDiscordEmbed({
-      title: `📊 Far Clan — Week ${cycle.week_number} Leaderboard`,
-      description: `📅 **Cycle:** ${cycle.cycle_date_range || 'Active'}\n🕒 **Snapshot:** <t:${unixNow}:F>`,
-      color: warningLines.length > 0 ? 0xf59e0b : 0x10b981,
-      fields: [
-        {
-          name: '🏆 Weekly Contribution',
-          value: leaderboardValue,
-          inline: false
-        },
-        {
-          name: `⚠️ Warning List (${warningLines.length})`,
-          value: warningValue,
-          inline: false
-        }
-      ],
-      footer: { text: `Total Audited Members: ${members.length} • Far Clan Leaderboard` },
+      title: `🏆 Far Clan — Week ${cycle.week_number} EXP Leaderboard`,
+      description: [
+        `📅 **Cycle:** ${cycle.cycle_date_range || 'Active'}`,
+        `🕒 **Updated:** <t:${unixNow}:F>`,
+        '',
+        lines.length > 0 ? lines.join('\n').slice(0, 3800) : 'No members found.'
+      ].join('\n'),
+      color: 0x111315,
+      footer: { text: `${members.length} Members • Far Clan Leaderboard` },
       timestamp: new Date().toISOString()
     });
 
@@ -704,10 +670,65 @@ app.post('/api/admin/announce-discord', requireAdmin, async (req, res) => {
       return res.status(400).json({ error: result.reason });
     }
 
-    res.json({ success: true, message: 'Leaderboard announced to Discord successfully.' });
+    res.json({ success: true, message: 'EXP Leaderboard announced to Discord!' });
   } catch (err) {
     console.error('Announce Discord error:', err.message);
     res.status(500).json({ error: 'Failed to announce to Discord: ' + err.message });
+  }
+});
+
+// 12. Announce Warning List (Gems & EXP) to Discord
+app.post('/api/admin/announce-warning', requireAdmin, async (req, res) => {
+  try {
+    const pool = getDbPool();
+    const [members] = await pool.query(
+      "SELECT * FROM `members` WHERE `rank` NOT IN ('Leader', 'Co Leader') ORDER BY `weekly_exp` DESC, `weekly_gems` DESC"
+    );
+    const [cycleRows] = await pool.query('SELECT * FROM cycle_settings WHERE setting_key = "clan_cycle" LIMIT 1');
+    const cycle = cycleRows[0] || { week_number: 1, cycle_date_range: '' };
+
+    const unixNow = Math.floor(Date.now() / 1000);
+    const warningLines = [];
+
+    members.forEach((m) => {
+      const weeklyExp = m.weekly_exp || 0;
+      const totalGems = m.total_gems || 0;
+      const days = m.days_in_clan !== undefined ? m.days_in_clan : 1;
+      const auditDays = (m.gems_active_days !== undefined && m.gems_active_days !== null) ? m.gems_active_days : days;
+      const audit = evaluateGemsAudit(totalGems, auditDays, weeklyExp, m.rank);
+
+      if (audit.isWarningKick) {
+        warningLines.push(
+          `⚠️ **${m.name}** \`${m.rank}\`\n` +
+          `┗ EXP: **${weeklyExp.toLocaleString()}** | Gems: **${totalGems.toLocaleString()}** / ${audit.targetGems.toLocaleString()}\n` +
+          `┗ Reason: *${audit.warningReasons.join(' & ')}*`
+        );
+      }
+    });
+
+    const result = await sendDiscordEmbed({
+      title: `⚠️ Far Clan — Week ${cycle.week_number} Warning Audit`,
+      description: [
+        `📅 **Cycle:** ${cycle.cycle_date_range || 'Active'}`,
+        `🕒 **Checked:** <t:${unixNow}:F>`,
+        '',
+        warningLines.length > 0
+          ? warningLines.join('\n\n').slice(0, 3800)
+          : '✅ **All members are safe!** No warnings for Gems or EXP.'
+      ].join('\n'),
+      color: warningLines.length > 0 ? 0xdc2626 : 0x10b981,
+      footer: { text: `${warningLines.length} Warning(s) • Far Clan Audit` },
+      timestamp: new Date().toISOString()
+    });
+
+    if (result.skipped) {
+      return res.status(400).json({ error: result.reason });
+    }
+
+    res.json({ success: true, message: `Warning list (${warningLines.length}) sent to Discord!` });
+  } catch (err) {
+    console.error('Announce Warning error:', err.message);
+    res.status(500).json({ error: 'Failed to announce warning: ' + err.message });
   }
 });
 

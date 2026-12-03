@@ -900,28 +900,29 @@ btnOpenResetWeekly.addEventListener('click', () => {
   openModal(resetWeekModal);
 });
 
-const btnAnnounceDiscord = document.getElementById('btnAnnounceDiscord');
-if (btnAnnounceDiscord) {
-  btnAnnounceDiscord.addEventListener('click', async () => {
-    const originalText = btnAnnounceDiscord.innerHTML;
-    btnAnnounceDiscord.disabled = true;
-    btnAnnounceDiscord.textContent = 'Sending...';
+function bindDiscordAction(buttonId, endpoint, defaultError) {
+  const btn = document.getElementById(buttonId);
+  if (!btn) return;
+
+  btn.addEventListener('click', async () => {
+    const originalHTML = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = 'Sending...';
     try {
-      const res = await fetch('/api/admin/announce-discord', { method: 'POST' });
+      const res = await fetch(endpoint, { method: 'POST' });
       const data = await res.json();
-      if (res.ok) {
-        showToast(data.message || 'Leaderboard announced to Discord!');
-      } else {
-        showToast(data.error || 'Failed to announce to Discord.', 'error');
-      }
+      showToast(res.ok ? (data.message || 'Sent to Discord!') : (data.error || defaultError), res.ok ? 'success' : 'error');
     } catch (err) {
       showToast('Failed to connect to server.', 'error');
     } finally {
-      btnAnnounceDiscord.disabled = false;
-      btnAnnounceDiscord.innerHTML = originalText;
+      btn.disabled = false;
+      btn.innerHTML = originalHTML;
     }
   });
 }
+
+bindDiscordAction('btnAnnounceDiscord', '/api/admin/announce-discord', 'Failed to announce to Discord.');
+bindDiscordAction('btnAnnounceWarning', '/api/admin/announce-warning', 'Failed to announce warning.');
 
 btnCloseResetWeek.addEventListener('click', () => closeModal(resetWeekModal));
 btnCancelResetWeek.addEventListener('click', () => closeModal(resetWeekModal));
