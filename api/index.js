@@ -257,7 +257,7 @@ app.get('/api/leaderboard/all-time', async (req, res) => {
 app.get('/api/leaderboard/weekly', async (req, res) => {
   try {
     const pool = getDbPool();
-    const [members] = await pool.query('SELECT * FROM members WHERE `rank` != "Leader" ORDER BY weekly_exp DESC, weekly_gems DESC');
+    const [members] = await pool.query("SELECT * FROM members WHERE `rank` NOT IN ('Leader', 'Co Leader') ORDER BY weekly_exp DESC, weekly_gems DESC");
 
     const formatted = members.map((m, idx) => {
       const pos = idx + 1;
@@ -583,7 +583,7 @@ app.post('/api/admin/reset-weekly', requireAdmin, async (req, res) => {
     const pool = getDbPool();
 
     const [sorted] = await pool.query(
-      "SELECT * FROM `members` WHERE `rank` != 'Leader' ORDER BY `weekly_exp` DESC, `weekly_gems` DESC"
+      "SELECT * FROM `members` WHERE `rank` NOT IN ('Leader', 'Co Leader') ORDER BY `weekly_exp` DESC, `weekly_gems` DESC"
     );
 
     // Send Top 3 Weekly announcement to Discord before resetting
@@ -618,7 +618,7 @@ app.post('/api/admin/reset-weekly', requireAdmin, async (req, res) => {
       );
     }
 
-    await pool.execute("UPDATE `members` SET `weekly_exp` = 0, `weekly_gems` = 0 WHERE `rank` = 'Leader'");
+    await pool.execute("UPDATE `members` SET `weekly_exp` = 0, `weekly_gems` = 0 WHERE `rank` IN ('Leader', 'Co Leader')");
 
     const nextWeek  = parseInt(weekNumber, 10) || 1;
     const nextRange = cycleDateRange || '';
@@ -641,27 +641,62 @@ app.post('/api/admin/announce-discord', requireAdmin, async (req, res) => {
   try {
     const pool = getDbPool();
     const [members] = await pool.query(
-      "SELECT * FROM `members` WHERE `rank` != 'Leader' ORDER BY `weekly_exp` DESC, `weekly_gems` DESC"
+      "SELECT * FROM `members` WHERE `rank` NOT IN ('Leader', 'Co Leader') ORDER BY `weekly_exp` DESC, `weekly_gems` DESC"
     );
     const [cycleRows] = await pool.query('SELECT * FROM cycle_settings WHERE setting_key = "clan_cycle" LIMIT 1');
     const cycle = cycleRows[0] || { week_number: 1, cycle_date_range: '' };
 
     const unixNow = Math.floor(Date.now() / 1000);
-    const lines = members.map((m, idx) => {
+    const leaderboardLines = [];
+    const warningLines = [];
+
+    members.forEach((m, idx) => {
       const pos = idx + 1;
-      const prefix = pos === 1 ? '🥇' : pos === 2 ? '🥈' : pos === 3 ? '🥉' : `**#${pos}**`;
-      return `${prefix} **${m.name}** (${m.rank}) — **${(m.weekly_exp || 0).toLocaleString()}** EXP | **${(m.weekly_gems || 0).toLocaleString()}** Gems`;
+      const weeklyExp = m.weekly_exp || 0;
+      const weeklyGems = m.weekly_gems || 0;
+      const totalGems = m.total_gems || 0;
+      const days = m.days_in_clan !== undefined ? m.days_in_clan : 1;
+      const auditDays = (m.gems_active_days !== undefined && m.gems_active_days !== null) ? m.gems_active_days : days;
+      const audit = evaluateGemsAudit(totalGems, auditDays, weeklyExp, m.rank);
+
+      const medal = pos === 1 ? '🥇' : pos === 2 ? '🥈' : pos === 3 ? '🥉' : `**#${pos}**`;
+      const statusIcon = audit.isWarningKick ? '⚠️' : '✅';
+
+      leaderboardLines.push(
+        `${medal} **${m.name}** \`${m.rank}\` ${statusIcon}\n` +
+        `┗ EXP: **${weeklyExp.toLocaleString()}** • Gems: **${weeklyGems.toLocaleString()}**`
+      );
+
+      if (audit.isWarningKick) {
+        warningLines.push(`• **${m.name}** — ${audit.warningReasons.join(' & ')}`);
+      }
     });
 
-    const description = lines.length > 0
-      ? `📅 Week ${cycle.week_number} (${cycle.cycle_date_range || 'Active'})\n🕒 Snapshot: <t:${unixNow}:F>\n\n${lines.join('\n')}`
-      : 'No members found in leaderboard.';
+    const leaderboardValue = leaderboardLines.length > 0
+      ? leaderboardLines.join('\n').slice(0, 1020)
+      : 'No members found.';
+
+    const warningValue = warningLines.length > 0
+      ? warningLines.join('\n').slice(0, 1020)
+      : '✅ All members are safe!';
 
     const result = await sendDiscordEmbed({
-      title: '📊 Far Clan — Full Weekly Leaderboard',
-      description: description.slice(0, 4090),
-      color: 0x111315,
-      footer: { text: `Total Members: ${members.length} • Far Clan Leaderboard` },
+      title: `📊 Far Clan — Week ${cycle.week_number} Leaderboard`,
+      description: `📅 **Cycle:** ${cycle.cycle_date_range || 'Active'}\n🕒 **Snapshot:** <t:${unixNow}:F>`,
+      color: warningLines.length > 0 ? 0xf59e0b : 0x10b981,
+      fields: [
+        {
+          name: '🏆 Weekly Contribution',
+          value: leaderboardValue,
+          inline: false
+        },
+        {
+          name: `⚠️ Warning List (${warningLines.length})`,
+          value: warningValue,
+          inline: false
+        }
+      ],
+      footer: { text: `Total Audited Members: ${members.length} • Far Clan Leaderboard` },
       timestamp: new Date().toISOString()
     });
 
