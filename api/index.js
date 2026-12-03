@@ -590,26 +590,6 @@ app.post('/api/admin/reset-weekly', requireAdmin, async (req, res) => {
       "SELECT * FROM `members` WHERE `rank` NOT IN ('Leader', 'Co Leader') ORDER BY `weekly_exp` DESC, `weekly_gems` DESC"
     );
 
-    // Send Top 3 Weekly announcement to Discord before resetting
-    try {
-      const top3 = sorted.slice(0, 3);
-      const medals = ['🥇', '🥈', '🥉'];
-      const top3Lines = top3.length > 0
-        ? top3.map((m, idx) => `${medals[idx]} **#${idx + 1} ${m.name}** (${m.rank}) — **${(m.weekly_exp || 0).toLocaleString()}** EXP | **${(m.weekly_gems || 0).toLocaleString()}** Gems`).join('\n')
-        : 'No members recorded this week.';
-
-      const unixNow = Math.floor(Date.now() / 1000);
-      await sendDiscordEmbed({
-        title: '🏆 Far Clan — Weekly Top 3 Results',
-        description: `Cycle finished on <t:${unixNow}:F>\n\n${top3Lines}`,
-        color: 0x111315,
-        footer: { text: 'Far Clan Leaderboard • Weekly Reset' },
-        timestamp: new Date().toISOString()
-      });
-    } catch (discordErr) {
-      console.warn('Discord Top 3 announcement skipped:', discordErr.message);
-    }
-
     for (let i = 0; i < sorted.length; i++) {
       const m = sorted[i];
       const pos = i + 1;
@@ -709,10 +689,13 @@ app.post('/api/admin/announce-warning', requireAdmin, async (req, res) => {
       const audit = evaluateGemsAudit(totalGems, auditDays, weeklyExp, m.rank);
 
       if (audit.isWarningKick) {
+        const shortReasons = [];
+        if (audit.deficit > 0) shortReasons.push(`Gems deficit: **-${audit.deficit.toLocaleString()}**`);
+        if (weeklyExp <= 0) shortReasons.push('**0 Weekly EXP**');
+
         warningLines.push(
           `⚠️ ${formatDiscordTag(m)} \`${m.rank}\`\n` +
-          `┗ EXP: **${weeklyExp.toLocaleString()}** | Gems: **${totalGems.toLocaleString()}** / ${audit.targetGems.toLocaleString()}\n` +
-          `┗ Reason: *${audit.warningReasons.join(' & ')}*`
+          `┗ ${shortReasons.join(' • ')}`
         );
       }
     });
@@ -756,8 +739,11 @@ app.post('/api/admin/announce-top5', requireAdmin, async (req, res) => {
     const unixNow = Math.floor(Date.now() / 1000);
     const top5Lines = members.map((m, idx) => {
       const pos = idx + 1;
-      const medal = pos === 1 ? '🥇' : pos === 2 ? '🥈' : pos === 3 ? '🥉' : `**#${pos}**`;
-      return `${medal} ${formatDiscordTag(m)} • \`${m.rank}\` — **${(m.weekly_exp || 0).toLocaleString()}** EXP`;
+      if (pos <= 3) {
+        const medal = pos === 1 ? '🥇' : pos === 2 ? '🥈' : '🥉';
+        return `${medal} ${formatDiscordTag(m)} • \`${m.rank}\` — **${(m.weekly_exp || 0).toLocaleString()}** EXP`;
+      }
+      return `-# #${pos} ${m.name} • ${m.rank} — ${(m.weekly_exp || 0).toLocaleString()} EXP`;
     });
 
     const isEligibleForVet = (m) => m && ['Rookie', 'Member'].includes(m.rank);

@@ -363,6 +363,25 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   transform: scale(0.96);
 }
 
+.btn-danger-pill {
+  padding: 6px 12px;
+  border-radius: 9999px;
+  background: var(--error-container);
+  color: var(--error);
+  border: 1px solid rgba(186, 26, 26, 0.2);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 0.1s ease, background-color 0.15s ease;
+}
+
+.btn-danger-pill:active {
+  transform: scale(0.96);
+}
+
 /* Controls: Search & Carousel */
 .controls-section {
   display: flex;

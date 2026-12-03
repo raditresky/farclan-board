@@ -911,8 +911,10 @@ function bindDiscordAction(buttonId, endpoint, defaultError) {
 
   btn.addEventListener('click', async () => {
     const originalHTML = btn.innerHTML;
+    btn.style.minWidth = `${btn.offsetWidth}px`;
+    btn.style.justifyContent = 'center';
+    btn.style.opacity = '0.6';
     btn.disabled = true;
-    btn.textContent = 'Sending...';
     try {
       const res = await fetch(endpoint, { method: 'POST' });
       const data = await res.json();
@@ -921,6 +923,8 @@ function bindDiscordAction(buttonId, endpoint, defaultError) {
       showToast('Failed to connect to server.', 'error');
     } finally {
       btn.disabled = false;
+      btn.style.minWidth = '';
+      btn.style.opacity = '';
       btn.innerHTML = originalHTML;
     }
   });
