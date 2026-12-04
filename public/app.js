@@ -570,6 +570,9 @@ window.openEditMember = function(memberId) {
   const editDiscordIdInput = document.getElementById('editDiscordId');
   if (editDiscordIdInput) editDiscordIdInput.value = m.discord_id || '';
 
+  const editVeteranBaseExpInput = document.getElementById('editVeteranBaseExp');
+  if (editVeteranBaseExpInput) editVeteranBaseExpInput.value = (m.veteran_base_exp !== null && m.veteran_base_exp !== undefined) ? m.veteran_base_exp : '';
+
   // Spin balances & baseline trackers
   const baseAvailSpins = m.available_spins !== undefined ? m.available_spins : (m.spins || 0);
   const baseUsedSpins = m.used_spins !== undefined ? m.used_spins : 0;
@@ -804,6 +807,7 @@ editMemberForm.addEventListener('submit', async (e) => {
   const days_in_clan = document.getElementById('editDaysInClan').value;
   const gems_active_days = document.getElementById('editGemsActiveDays') ? document.getElementById('editGemsActiveDays').value : undefined;
   const discord_id = document.getElementById('editDiscordId') ? document.getElementById('editDiscordId').value.trim() : undefined;
+  const veteran_base_exp = document.getElementById('editVeteranBaseExp') ? document.getElementById('editVeteranBaseExp').value : undefined;
   const total_exp = document.getElementById('editTotalExp').value;
   const total_gems = document.getElementById('editTotalGems').value;
   const current_spins = editAvailSpins.value;
@@ -824,6 +828,7 @@ editMemberForm.addEventListener('submit', async (e) => {
         days_in_clan,
         gems_active_days,
         discord_id,
+        veteran_base_exp,
         total_exp,
         total_gems,
         current_spins,

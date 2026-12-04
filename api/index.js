@@ -240,6 +240,7 @@ app.get('/api/leaderboard/all-time', async (req, res) => {
       days_in_clan: m.days_in_clan !== undefined ? m.days_in_clan : 1,
       gems_active_days: m.gems_active_days !== undefined && m.gems_active_days !== null ? m.gems_active_days : null,
       discord_id: m.discord_id || '',
+      veteran_base_exp: m.veteran_base_exp !== undefined && m.veteran_base_exp !== null ? m.veteran_base_exp : null,
       available_spins: m.current_spins || 0,
       used_spins: m.used_spins || 0,
       exp_progress: m.exp_progress_for_spin || 0,
@@ -284,6 +285,8 @@ app.get('/api/leaderboard/weekly', async (req, res) => {
         days_in_clan: days,
         gems_active_days: m.gems_active_days !== undefined && m.gems_active_days !== null ? m.gems_active_days : null,
         discord_id: m.discord_id || '',
+        veteran_base_exp: m.veteran_base_exp !== undefined && m.veteran_base_exp !== null ? m.veteran_base_exp : null,
+      veteran_base_exp: m.veteran_base_exp !== undefined && m.veteran_base_exp !== null ? m.veteran_base_exp : null,
         audit_days: auditDays,
         weekly_exp: weeklyExp,
         weekly_gems: weeklyGems,
@@ -405,7 +408,7 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
   const { id } = req.params;
   const {
     name, rank, total_exp, total_gems, current_spins, used_spins,
-    weekly_exp, weekly_gems, add_exp, add_gems, days_in_clan, gems_active_days, discord_id,
+    weekly_exp, weekly_gems, add_exp, add_gems, days_in_clan, gems_active_days, discord_id, veteran_base_exp,
     mvp_count, top2_count, top3_count
   } = req.body;
 
@@ -442,11 +445,22 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
     if (top2_count !== undefined && top2_count !== '') finalTop2 = Math.max(0, parseInt(top2_count, 10));
     if (top3_count !== undefined && top3_count !== '') finalTop3 = Math.max(0, parseInt(top3_count, 10));
 
+    let finalVeteranBaseExp = member.veteran_base_exp !== undefined && member.veteran_base_exp !== null ? member.veteran_base_exp : null;
+    if (veteran_base_exp !== undefined) {
+      finalVeteranBaseExp = (veteran_base_exp === '' || veteran_base_exp === null) ? null : Math.max(0, parseInt(veteran_base_exp, 10));
+    }
+
     // Handle rank change promotion
     if (finalRank !== member.rank) {
       const promotionRes = handleRankChange(member.rank, finalRank, finalSpins, finalProgress);
       finalSpins = promotionRes.spins;
       finalProgress = promotionRes.progress;
+
+      const wasNonVet = ['Rookie', 'Member'].includes(member.rank);
+      const isNowVet = ['Veteran', 'Elder', 'Co Leader', 'Leader'].includes(finalRank);
+      if (wasNonVet && isNowVet && (veteran_base_exp === undefined || veteran_base_exp === '')) {
+        finalVeteranBaseExp = finalTotalExp;
+      }
     }
 
     // Calculate total EXP diff and apply to Weekly EXP & Spin progress
@@ -520,15 +534,21 @@ app.put('/api/admin/members/:id', requireAdmin, async (req, res) => {
 
     const finalDiscordId = discord_id !== undefined ? (discord_id ? discord_id.trim() : null) : (member.discord_id || null);
 
+    // Recalculate progress cleanly from veteran_base_exp if set
+    if (finalVeteranBaseExp !== null && finalTotalExp >= finalVeteranBaseExp) {
+      const threshold = getThresholdForRank(finalRank);
+      finalProgress = (finalTotalExp - finalVeteranBaseExp) % threshold;
+    }
+
     const updateSql = `
       UPDATE members SET
-        \`name\` = ?, \`rank\` = ?, \`total_exp\` = ?, \`total_gems\` = ?, \`days_in_clan\` = ?, \`gems_active_days\` = ?, \`discord_id\` = ?,
+        \`name\` = ?, \`rank\` = ?, \`total_exp\` = ?, \`total_gems\` = ?, \`days_in_clan\` = ?, \`gems_active_days\` = ?, \`discord_id\` = ?, \`veteran_base_exp\` = ?,
         \`current_spins\` = ?, \`used_spins\` = ?, \`exp_progress_for_spin\` = ?,
         \`weekly_exp\` = ?, \`weekly_gems\` = ?, \`mvp_count\` = ?, \`top2_count\` = ?, \`top3_count\` = ?
       WHERE \`id\` = ?
     `;
     await pool.execute(updateSql, [
-      finalName, finalRank, finalTotalExp, finalTotalGems, finalDays, finalGemsActiveDays, finalDiscordId,
+      finalName, finalRank, finalTotalExp, finalTotalGems, finalDays, finalGemsActiveDays, finalDiscordId, finalVeteranBaseExp,
       finalSpins, finalUsedSpins, finalProgress,
       finalWeeklyExp, finalWeeklyGems, finalMvp, finalTop2, finalTop3,
       id
