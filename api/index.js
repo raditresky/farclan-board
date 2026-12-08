@@ -800,26 +800,47 @@ app.post('/api/admin/announce-top5', requireAdmin, async (req, res) => {
 
 // 14. Announce Custom Weekly Event to Discord (Weekly Event Channel)
 app.post('/api/admin/announce-event', requireAdmin, async (req, res) => {
-  const { title, period, endsIn, description, rewards, closing, mentionEveryone } = req.body;
+  const { title, startDatetime, endDatetime, description, reward1, reward2, reward3, closing, mentionEveryone } = req.body;
 
-  if (!title || !period || !description || !rewards) {
-    return res.status(400).json({ error: 'Title, Period, Description, and Rewards are required.' });
+  if (!title || !startDatetime || !endDatetime || !description || !reward1 || !reward2 || !reward3) {
+    return res.status(400).json({ error: 'Title, Start/End time, Description, and all 3 Rewards are required.' });
   }
 
   try {
+    const startUnix = Math.floor(new Date(startDatetime).getTime() / 1000);
+    const endUnix = Math.floor(new Date(endDatetime).getTime() / 1000);
+
+    if (isNaN(startUnix) || isNaN(endUnix)) {
+      return res.status(400).json({ error: 'Invalid Start or End Date & Time.' });
+    }
+
+    const rewardsBlock = [
+      `🥇 **#1 Weekly**`,
+      `• ${reward1}`,
+      `• Bonus: Promotion to Veteran (if still a Member)`,
+      ``,
+      `🥈 **#2 Weekly**`,
+      `• ${reward2}`,
+      `• Bonus: Promotion to Veteran (if still a Member)`,
+      ``,
+      `🥉 **#3 Weekly**`,
+      `• ${reward3}`,
+      `• Bonus: Promotion to Veteran (if still a Member)`
+    ].join('\n');
+
     const bodyText = [
-      `📅 **Period:** ${period}`,
-      endsIn ? `⏳ **Ends in:** ${endsIn}` : null,
+      `📅 **Period:** <t:${startUnix}:f> – <t:${endUnix}:f>`,
+      `⏳ **Ends in:** <t:${endUnix}:R>`,
       '',
       description,
       '',
       '🏆 **Weekly Rewards:**',
-      rewards,
+      rewardsBlock,
       '',
       '---',
       '',
       closing || ''
-    ].filter(line => line !== null).join('\n');
+    ].join('\n');
 
     const result = await sendDiscordEmbed(
       {

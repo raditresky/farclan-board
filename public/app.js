@@ -972,7 +972,23 @@ const btnCancelEventModal = document.getElementById('btnCancelEventModal');
 const weeklyEventForm = document.getElementById('weeklyEventForm');
 
 if (btnOpenEventModal && weeklyEventModal) {
-  btnOpenEventModal.addEventListener('click', () => openModal(weeklyEventModal));
+  btnOpenEventModal.addEventListener('click', () => {
+    const startInput = document.getElementById('eventStartDatetime');
+    const endInput = document.getElementById('eventEndDatetime');
+    const pad = n => String(n).padStart(2, '0');
+    const toLocalInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+    if (startInput && !startInput.value) {
+      const now = new Date();
+      startInput.value = toLocalInput(now);
+    }
+    if (endInput && !endInput.value) {
+      const nextWeek = new Date();
+      nextWeek.setDate(nextWeek.getDate() + 7);
+      endInput.value = toLocalInput(nextWeek);
+    }
+    openModal(weeklyEventModal);
+  });
 }
 if (btnCloseEventModal && weeklyEventModal) {
   btnCloseEventModal.addEventListener('click', () => closeModal(weeklyEventModal));
@@ -997,10 +1013,12 @@ if (weeklyEventForm) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: document.getElementById('eventTitle').value.trim(),
-          period: document.getElementById('eventPeriod').value.trim(),
-          endsIn: document.getElementById('eventEndsIn').value.trim(),
+          startDatetime: new Date(document.getElementById('eventStartDatetime').value).toISOString(),
+          endDatetime: new Date(document.getElementById('eventEndDatetime').value).toISOString(),
           description: document.getElementById('eventDescription').value.trim(),
-          rewards: document.getElementById('eventRewards').value.trim(),
+          reward1: document.getElementById('eventReward1').value.trim(),
+          reward2: document.getElementById('eventReward2').value.trim(),
+          reward3: document.getElementById('eventReward3').value.trim(),
           closing: document.getElementById('eventClosing').value.trim(),
           mentionEveryone: document.getElementById('eventMentionEveryone').checked
         })

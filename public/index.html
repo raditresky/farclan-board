@@ -482,12 +482,12 @@
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label" for="eventPeriod">Period</label>
-            <input type="text" id="eventPeriod" class="form-input" required value="06 December 2026 19:00 – 13 December 2026 19:00">
+            <label class="form-label" for="eventStartDatetime">Start Date &amp; Time</label>
+            <input type="datetime-local" id="eventStartDatetime" class="form-input" required>
           </div>
           <div class="form-group">
-            <label class="form-label" for="eventEndsIn">Ends In</label>
-            <input type="text" id="eventEndsIn" class="form-input" required value="in 5 days">
+            <label class="form-label" for="eventEndDatetime">End Date &amp; Time</label>
+            <input type="datetime-local" id="eventEndDatetime" class="form-input" required>
           </div>
         </div>
         <div class="form-group">
@@ -495,22 +495,20 @@
           <textarea id="eventDescription" class="form-input" rows="3" required>At the end of this week, the Top 3 XP Contributors (open to all members, including Veterans) will win VIP Spins with guaranteed prizes worth 5,000 – 10,000 Bytecoins (in pure BC or equivalent items) per spin!</textarea>
         </div>
         <div class="form-group">
-          <label class="form-label" for="eventRewards">Weekly Rewards</label>
-          <textarea id="eventRewards" class="form-input" rows="8" required>🥇 #1 Weekly
-• 2x VIP Spins + Clan MVP Role
-• Bonus: Promotion to Veteran (if still a Member)
-
-🥈 #2 Weekly
-• 1x VIP Spin + 3x Normal Spins
-• Bonus: Promotion to Veteran (if still a Member)
-
-🥉 #3 Weekly
-• 1x VIP Spin
-• Bonus: Promotion to Veteran (if still a Member)</textarea>
+          <label class="form-label" for="eventReward1">🥇 #1 Weekly Reward</label>
+          <input type="text" id="eventReward1" class="form-input" required value="2x VIP Spins + Clan MVP Role">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="eventReward2">🥈 #2 Weekly Reward</label>
+          <input type="text" id="eventReward2" class="form-input" required value="1x VIP Spin + 3x Normal Spins">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="eventReward3">🥉 #3 Weekly Reward</label>
+          <input type="text" id="eventReward3" class="form-input" required value="1x VIP Spin">
         </div>
         <div class="form-group">
           <label class="form-label" for="eventClosing">Closing Note</label>
-          <textarea id="eventClosing" class="form-input" rows="2" required>⚡ Keep grinding and make sure to claim your spins before the weekly reset (13 December 2026 19:00). Good luck! 🔥</textarea>
+          <textarea id="eventClosing" class="form-input" rows="2" required>⚡ Keep grinding and make sure to claim your spins before the weekly reset. Good luck! 🔥</textarea>
         </div>
         <div class="form-group" style="display: flex; align-items: center; gap: 8px; margin-bottom: 14px;">
           <input type="checkbox" id="eventMentionEveryone" checked style="width: 16px; height: 16px; accent-color: var(--primary);">
