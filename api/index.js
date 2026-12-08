@@ -815,17 +815,17 @@ app.post('/api/admin/announce-event', requireAdmin, async (req, res) => {
     }
 
     const rewardsBlock = [
-      `🥇 **#1 Weekly**`,
+      `🥇 **TOP 1**`,
       `• ${reward1}`,
-      `• Bonus: Promotion to Veteran (if still a Member)`,
+      `• Bonus: Promotion to Veteran (150k EXP/spin perk, down from 200k for Rookie/Member) — *(if still a Member)*`,
       ``,
-      `🥈 **#2 Weekly**`,
+      `🥈 **TOP 2**`,
       `• ${reward2}`,
-      `• Bonus: Promotion to Veteran (if still a Member)`,
+      `• Bonus: Promotion to Veteran (150k EXP/spin perk, down from 200k for Rookie/Member) — *(if still a Member)*`,
       ``,
-      `🥉 **#3 Weekly**`,
+      `🥉 **TOP 3**`,
       `• ${reward3}`,
-      `• Bonus: Promotion to Veteran (if still a Member)`
+      `• Bonus: Promotion to Veteran (150k EXP/spin perk, down from 200k for Rookie/Member) — *(if still a Member)*`
     ].join('\n');
 
     const bodyText = [
