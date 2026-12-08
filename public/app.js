@@ -964,6 +964,65 @@ bindDiscordAction(
   'Send the Warning List (Gems & EXP) to the Contribution Log Discord channel?'
 );
 
+// Weekly Event Custom Announcement Modal
+const weeklyEventModal = document.getElementById('weeklyEventModal');
+const btnOpenEventModal = document.getElementById('btnOpenEventModal');
+const btnCloseEventModal = document.getElementById('btnCloseEventModal');
+const btnCancelEventModal = document.getElementById('btnCancelEventModal');
+const weeklyEventForm = document.getElementById('weeklyEventForm');
+
+if (btnOpenEventModal && weeklyEventModal) {
+  btnOpenEventModal.addEventListener('click', () => openModal(weeklyEventModal));
+}
+if (btnCloseEventModal && weeklyEventModal) {
+  btnCloseEventModal.addEventListener('click', () => closeModal(weeklyEventModal));
+}
+if (btnCancelEventModal && weeklyEventModal) {
+  btnCancelEventModal.addEventListener('click', () => closeModal(weeklyEventModal));
+}
+
+if (weeklyEventForm) {
+  weeklyEventForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submitBtn = document.getElementById('btnSubmitEvent');
+    const originalText = submitBtn ? submitBtn.textContent : 'Send to Weekly Event';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Sending...';
+    }
+
+    try {
+      const res = await fetch('/api/admin/announce-event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: document.getElementById('eventTitle').value.trim(),
+          period: document.getElementById('eventPeriod').value.trim(),
+          endsIn: document.getElementById('eventEndsIn').value.trim(),
+          description: document.getElementById('eventDescription').value.trim(),
+          rewards: document.getElementById('eventRewards').value.trim(),
+          closing: document.getElementById('eventClosing').value.trim(),
+          mentionEveryone: document.getElementById('eventMentionEveryone').checked
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        closeModal(weeklyEventModal);
+        showToast(data.message || 'Weekly event announced to Discord!');
+      } else {
+        showToast(data.error || 'Failed to announce event.', 'error');
+      }
+    } catch (err) {
+      showToast('Failed to connect to server.', 'error');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+      }
+    }
+  });
+}
+
 btnCloseResetWeek.addEventListener('click', () => closeModal(resetWeekModal));
 btnCancelResetWeek.addEventListener('click', () => closeModal(resetWeekModal));
 

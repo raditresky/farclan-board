@@ -568,12 +568,15 @@ app.delete('/api/admin/members/:id', requireAdmin, async (req, res) => {
 });
 
 // Helper: Send Embed message to Discord via Bot Token
-async function sendDiscordEmbed(embed, customChannelId) {
+async function sendDiscordEmbed(embed, customChannelId, contentText) {
   const token = process.env.DISCORD_BOT_TOKEN;
   const channelId = customChannelId || process.env.DISCORD_CHANNEL_ID;
   if (!token || !channelId) {
     return { skipped: true, reason: 'DISCORD_BOT_TOKEN or DISCORD_CHANNEL_ID is not configured.' };
   }
+
+  const payload = { embeds: [embed] };
+  if (contentText) payload.content = contentText;
 
   const response = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
     method: 'POST',
@@ -581,7 +584,7 @@ async function sendDiscordEmbed(embed, customChannelId) {
       'Authorization': `Bot ${token}`,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({ embeds: [embed] })
+    body: JSON.stringify(payload)
   });
 
   if (!response.ok) {
@@ -792,6 +795,52 @@ app.post('/api/admin/announce-top5', requireAdmin, async (req, res) => {
   } catch (err) {
     console.error('Announce Top 5 error:', err.message);
     res.status(500).json({ error: 'Failed to announce Top 5: ' + err.message });
+  }
+});
+
+// 14. Announce Custom Weekly Event to Discord (Weekly Event Channel)
+app.post('/api/admin/announce-event', requireAdmin, async (req, res) => {
+  const { title, period, endsIn, description, rewards, closing, mentionEveryone } = req.body;
+
+  if (!title || !period || !description || !rewards) {
+    return res.status(400).json({ error: 'Title, Period, Description, and Rewards are required.' });
+  }
+
+  try {
+    const bodyText = [
+      `📅 **Period:** ${period}`,
+      endsIn ? `⏳ **Ends in:** ${endsIn}` : null,
+      '',
+      description,
+      '',
+      '🏆 **Weekly Rewards:**',
+      rewards,
+      '',
+      '---',
+      '',
+      closing || ''
+    ].filter(line => line !== null).join('\n');
+
+    const result = await sendDiscordEmbed(
+      {
+        title,
+        description: bodyText.slice(0, 4090),
+        color: 0xf59e0b,
+        footer: { text: 'Far Clan Weekly Event' },
+        timestamp: new Date().toISOString()
+      },
+      process.env.DISCORD_TOP5_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID,
+      mentionEveryone ? '@everyone' : undefined
+    );
+
+    if (result.skipped) {
+      return res.status(400).json({ error: result.reason });
+    }
+
+    res.json({ success: true, message: 'Weekly Event announced to Discord!' });
+  } catch (err) {
+    console.error('Announce Event error:', err.message);
+    res.status(500).json({ error: 'Failed to announce event: ' + err.message });
   }
 });
 
