@@ -540,16 +540,20 @@
       </div>
       <form id="claimPrizeForm">
         <div class="form-group">
-          <label class="form-label" for="claimWinner">Winner Name / Discord User ID</label>
-          <input type="text" id="claimWinner" class="form-input" required placeholder="Contoh: 123456789012345678 atau FarHero">
+          <label class="form-label" for="claimWinner1">🥇 TOP 1 Winner</label>
+          <select id="claimWinner1" class="form-select" required></select>
         </div>
         <div class="form-group">
-          <label class="form-label" for="claimPrizeText">Prize</label>
-          <input type="text" id="claimPrizeText" class="form-input" required placeholder="Contoh: 2x VIP Spins (10,000 BC)">
+          <label class="form-label" for="claimWinner2">🥈 TOP 2 Winner</label>
+          <select id="claimWinner2" class="form-select" required></select>
         </div>
         <div class="form-group">
-          <label class="form-label" for="claimDescription">Description (Optional)</label>
-          <textarea id="claimDescription" class="form-input" rows="3" placeholder="Keterangan tambahan atau detail hadiah..."></textarea>
+          <label class="form-label" for="claimWinner3">🥉 TOP 3 Winner</label>
+          <select id="claimWinner3" class="form-select" required></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="claimDescription">Message / Description</label>
+          <textarea id="claimDescription" class="form-input" rows="3" required>All prizes have been claimed! Thanks for hosting the VIP spin, and also thanks for being a Top 3 EXP contributor!</textarea>
         </div>
         <div class="form-group">
           <label class="form-label" for="claimImageInput">Proof Images (Up to 3 images for TOP 1-3)</label>

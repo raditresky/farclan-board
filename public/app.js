@@ -1049,7 +1049,22 @@ const btnCancelClaimPrize = document.getElementById('btnCancelClaimPrize');
 const claimPrizeForm = document.getElementById('claimPrizeForm');
 
 if (btnOpenClaimPrize && claimPrizeModal) {
-  btnOpenClaimPrize.addEventListener('click', () => openModal(claimPrizeModal));
+  btnOpenClaimPrize.addEventListener('click', () => {
+    const optionsHtml = (allMembersData || [])
+      .map(m => `<option value="${m.id}">${escapeHtml(m.name)} (${escapeHtml(m.rank)})</option>`)
+      .join('');
+
+    ['claimWinner1', 'claimWinner2', 'claimWinner3'].forEach((selectId, idx) => {
+      const sel = document.getElementById(selectId);
+      if (sel) {
+        sel.innerHTML = optionsHtml || '<option value="">No members found</option>';
+        if (allMembersData && allMembersData[idx]) {
+          sel.value = allMembersData[idx].id;
+        }
+      }
+    });
+    openModal(claimPrizeModal);
+  });
 }
 if (btnCloseClaimPrize && claimPrizeModal) {
   btnCloseClaimPrize.addEventListener('click', () => closeModal(claimPrizeModal));
@@ -1091,8 +1106,11 @@ if (claimPrizeForm) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          winner: document.getElementById('claimWinner').value.trim(),
-          prize: document.getElementById('claimPrizeText').value.trim(),
+          winnerIds: [
+            document.getElementById('claimWinner1').value,
+            document.getElementById('claimWinner2').value,
+            document.getElementById('claimWinner3').value
+          ].filter(Boolean),
           description: document.getElementById('claimDescription').value.trim(),
           images
         })

@@ -867,12 +867,12 @@ app.post('/api/admin/announce-event', requireAdmin, async (req, res) => {
   }
 });
 
-// 15. Announce Claim Prize with up to 3 Images & Description to Discord
+// 15. Announce Claim Prize (Top 3 Winners + up to 3 Images) to Discord
 app.post('/api/admin/announce-claim', requireAdmin, async (req, res) => {
-  const { winner, prize, description, images } = req.body;
+  const { winnerIds, description, images } = req.body;
 
-  if (!winner || !prize) {
-    return res.status(400).json({ error: 'Winner and Prize are required.' });
+  if (!Array.isArray(winnerIds) || winnerIds.length === 0) {
+    return res.status(400).json({ error: 'Please select the Top 3 winners.' });
   }
 
   const token = process.env.DISCORD_BOT_TOKEN;
@@ -882,18 +882,32 @@ app.post('/api/admin/announce-claim', requireAdmin, async (req, res) => {
   }
 
   try {
-    const rawWinner = winner.trim();
-    const winnerText = /^\d{15,22}$/.test(rawWinner) ? `<@${rawWinner}>` : `**${rawWinner}**`;
+    const pool = getDbPool();
+    const placeholders = winnerIds.map(() => '?').join(', ');
+    const [rows] = await pool.query(
+      `SELECT \`id\`, \`name\`, \`discord_id\` FROM \`members\` WHERE \`id\` IN (${placeholders})`,
+      winnerIds
+    );
+
+    const memberMap = new Map(rows.map(r => [r.id, r]));
+    const medals = ['🥇 **TOP 1**', '🥈 **TOP 2**', '🥉 **TOP 3**'];
+    const winnerLines = winnerIds.map((id, idx) => {
+      const m = memberMap.get(id);
+      const label = medals[idx] || `**#${idx + 1}**`;
+      return m ? `${label}: ${formatDiscordTag(m)}` : `${label}: Unknown`;
+    });
+
     const unixNow = Math.floor(Date.now() / 1000);
 
     const mainEmbed = {
-      title: '🎁 Far Clan — Prize Claimed!',
+      title: '🎁 Far Clan — All Prizes Claimed!',
       description: [
-        `👤 **Winner:** ${winnerText}`,
-        `🏆 **Prize:** ${prize}`,
-        description ? `\n${description}` : null,
-        `\n🕒 **Claimed:** <t:${unixNow}:F>`
-      ].filter(Boolean).join('\n'),
+        description || 'All prizes have been claimed!',
+        '',
+        ...winnerLines,
+        '',
+        `🕒 **Claimed:** <t:${unixNow}:F>`
+      ].join('\n'),
       color: 0x10b981,
       footer: { text: 'Far Clan • Claim Prize Log' },
       timestamp: new Date().toISOString()
