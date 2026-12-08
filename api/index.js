@@ -174,7 +174,7 @@ app.get('/api/debug-db', async (req, res) => {
   }
 });
 
-// Helper: Check and auto-increment days per member every 24 hours from registration
+// Helper: Check and auto-increment days per member every 25 hours from registration
 async function checkMidnightUtcIncrementTiDB(pool) {
   try {
     await pool.execute(`
@@ -182,11 +182,11 @@ async function checkMidnightUtcIncrementTiDB(pool) {
       SET
         \`days_in_clan\` = \`days_in_clan\` + 1,
         \`gems_active_days\` = IF(\`gems_active_days\` IS NOT NULL, \`gems_active_days\` + 1, NULL),
-        \`last_day_sync_at\` = DATE_ADD(COALESCE(\`last_day_sync_at\`, \`created_at\`), INTERVAL 24 HOUR)
-      WHERE TIMESTAMPDIFF(HOUR, COALESCE(\`last_day_sync_at\`, \`created_at\`), NOW()) >= 24
+        \`last_day_sync_at\` = DATE_ADD(COALESCE(\`last_day_sync_at\`, \`created_at\`), INTERVAL 25 HOUR)
+      WHERE TIMESTAMPDIFF(HOUR, COALESCE(\`last_day_sync_at\`, \`created_at\`), NOW()) >= 25
     `);
   } catch (err) {
-    console.error('[24h Member Day TiDB] Error checking 24h increment:', err.message);
+    console.error('[25h Member Day TiDB] Error checking 25h increment:', err.message);
   }
 }
 
@@ -230,7 +230,7 @@ app.get('/api/leaderboard/all-time', async (req, res) => {
       gems: m.total_gems || 0,
       weekly_exp: m.weekly_exp || 0,
       weekly_gems: m.weekly_gems || 0,
-      days_in_clan: m.days_in_clan !== undefined ? m.days_in_clan : 1,
+      days_in_clan: (m.days_in_clan !== undefined && m.days_in_clan !== null) ? m.days_in_clan : 0,
       gems_active_days: m.gems_active_days !== undefined && m.gems_active_days !== null ? m.gems_active_days : null,
       discord_id: m.discord_id || '',
       veteran_base_exp: m.veteran_base_exp !== undefined && m.veteran_base_exp !== null ? m.veteran_base_exp : null,
@@ -259,7 +259,7 @@ app.get('/api/leaderboard/weekly', async (req, res) => {
       const weeklyExp = m.weekly_exp || 0;
       const weeklyGems = m.weekly_gems || 0;
       const totalGems = m.total_gems || 0;
-      const days = m.days_in_clan !== undefined ? m.days_in_clan : 1;
+      const days = (m.days_in_clan !== undefined && m.days_in_clan !== null) ? m.days_in_clan : 0;
       const auditDays = (m.gems_active_days !== undefined && m.gems_active_days !== null) ? m.gems_active_days : days;
 
       const audit = evaluateGemsAudit(totalGems, auditDays, weeklyExp, m.rank);
@@ -368,7 +368,7 @@ app.post('/api/admin/members', requireAdmin, async (req, res) => {
     const gemsNum = parseInt(total_gems, 10) || 0;
     const spinsNum = parseInt(current_spins, 10) || 0;
     const usedSpinsNum = parseInt(used_spins, 10) || 0;
-    const daysNum = Math.max(1, parseInt(days_in_clan, 10) || 1);
+    const daysNum = (days_in_clan !== undefined && days_in_clan !== '') ? Math.max(0, parseInt(days_in_clan, 10) || 0) : 0;
     const gemsActiveNum = (gems_active_days !== undefined && gems_active_days !== '' && gems_active_days !== null) 
       ? Math.max(0, parseInt(gems_active_days, 10)) 
       : null;
@@ -700,7 +700,7 @@ app.post('/api/admin/announce-warning', requireAdmin, async (req, res) => {
     members.forEach((m) => {
       const weeklyExp = m.weekly_exp || 0;
       const totalGems = m.total_gems || 0;
-      const days = m.days_in_clan !== undefined ? m.days_in_clan : 1;
+      const days = (m.days_in_clan !== undefined && m.days_in_clan !== null) ? m.days_in_clan : 0;
       const auditDays = (m.gems_active_days !== undefined && m.gems_active_days !== null) ? m.gems_active_days : days;
       const audit = evaluateGemsAudit(totalGems, auditDays, weeklyExp, m.rank);
 

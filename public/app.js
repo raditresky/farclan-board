@@ -324,8 +324,9 @@ function renderRoster() {
     const inlineTitleHtml = (!hasMultipleTitles && titlesList.length === 1) ? titleBadgesHtml : '';
     const belowTitleHtml = hasMultipleTitles ? `<div class="player-titles-below-row">${titleBadgesHtml}</div>` : '';
 
-    // Days tag (e.g. "20 day" instead of "20d in clan")
-    const daysText = `${m.days_in_clan || 1} day`;
+    // Days tag (e.g. "0 day", "20 day")
+    const daysVal = (m.days_in_clan !== undefined && m.days_in_clan !== null) ? m.days_in_clan : 0;
+    const daysText = `${daysVal} day`;
 
     return `
       <article class="member-card ${m.warning_kick ? 'card-deficit' : ''}" data-id="${m.id}">
