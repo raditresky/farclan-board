@@ -9,7 +9,7 @@ const { handleRankChange, calculateExpAddition } = require('../clanLogic');
 const app = express();
 const JWT_SECRET = process.env.JWT_SECRET || 'farclan_pixelworlds_jwt_super_secret_9988';
 
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
@@ -817,15 +817,17 @@ app.post('/api/admin/announce-event', requireAdmin, async (req, res) => {
     const rewardsBlock = [
       `🥇 **TOP 1**`,
       `• ${reward1}`,
-      `• Bonus: Promotion to Veteran (150k EXP/spin perk, down from 200k for Rookie/Member) — *(if still a Member)*`,
+      `• Promotion to Veteran (if still a Member)`,
       ``,
       `🥈 **TOP 2**`,
       `• ${reward2}`,
-      `• Bonus: Promotion to Veteran (150k EXP/spin perk, down from 200k for Rookie/Member) — *(if still a Member)*`,
+      `• Promotion to Veteran (if still a Member)`,
       ``,
       `🥉 **TOP 3**`,
       `• ${reward3}`,
-      `• Bonus: Promotion to Veteran (150k EXP/spin perk, down from 200k for Rookie/Member) — *(if still a Member)*`
+      `• Promotion to Veteran (if still a Member)`,
+      ``,
+      `📝 **Note:** Veteran rank unlocks the **150k EXP/spin** perk (down from 200k EXP/spin for Rookie & Member).`
     ].join('\n');
 
     const bodyText = [
@@ -862,6 +864,80 @@ app.post('/api/admin/announce-event', requireAdmin, async (req, res) => {
   } catch (err) {
     console.error('Announce Event error:', err.message);
     res.status(500).json({ error: 'Failed to announce event: ' + err.message });
+  }
+});
+
+// 15. Announce Claim Prize with Image & Description to Discord
+app.post('/api/admin/announce-claim', requireAdmin, async (req, res) => {
+  const { winner, prize, description, imageBase64, imageName } = req.body;
+
+  if (!winner || !prize) {
+    return res.status(400).json({ error: 'Winner and Prize are required.' });
+  }
+
+  const token = process.env.DISCORD_BOT_TOKEN;
+  const channelId = process.env.DISCORD_CLAIM_CHANNEL_ID || process.env.DISCORD_TOP5_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID;
+  if (!token || !channelId) {
+    return res.status(400).json({ error: 'DISCORD_BOT_TOKEN or DISCORD_CHANNEL_ID is not configured.' });
+  }
+
+  try {
+    const rawWinner = winner.trim();
+    const winnerText = /^\d{15,22}$/.test(rawWinner) ? `<@${rawWinner}>` : `**${rawWinner}**`;
+    const unixNow = Math.floor(Date.now() / 1000);
+
+    const embed = {
+      title: '🎁 Far Clan — Prize Claimed!',
+      description: [
+        `👤 **Winner:** ${winnerText}`,
+        `🏆 **Prize:** ${prize}`,
+        description ? `\n${description}` : null,
+        `\n🕒 **Claimed:** <t:${unixNow}:F>`
+      ].filter(Boolean).join('\n'),
+      color: 0x10b981,
+      footer: { text: 'Far Clan • Claim Prize Log' },
+      timestamp: new Date().toISOString()
+    };
+
+    let response;
+    if (imageBase64 && imageBase64.includes(',')) {
+      const [meta, base64Data] = imageBase64.split(',');
+      const mimeMatch = meta.match(/data:(.*?);base64/);
+      const mimeType = mimeMatch ? mimeMatch[1] : 'image/png';
+      const safeName = (imageName || 'claim.png').replace(/[^a-zA-Z0-9._-]/g, '_');
+
+      embed.image = { url: `attachment://${safeName}` };
+
+      const form = new FormData();
+      form.append('payload_json', JSON.stringify({ embeds: [embed] }));
+      const buffer = Buffer.from(base64Data, 'base64');
+      form.append('files[0]', new Blob([buffer], { type: mimeType }), safeName);
+
+      response = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bot ${token}` },
+        body: form
+      });
+    } else {
+      response = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bot ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ embeds: [embed] })
+      });
+    }
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`Discord API error (${response.status}): ${errText}`);
+    }
+
+    res.json({ success: true, message: 'Claim Prize announced to Discord!' });
+  } catch (err) {
+    console.error('Announce Claim error:', err.message);
+    res.status(500).json({ error: 'Failed to announce claim: ' + err.message });
   }
 });
 

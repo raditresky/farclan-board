@@ -1041,6 +1041,83 @@ if (weeklyEventForm) {
   });
 }
 
+// Claim Prize Modal
+const claimPrizeModal = document.getElementById('claimPrizeModal');
+const btnOpenClaimPrize = document.getElementById('btnOpenClaimPrize');
+const btnCloseClaimPrize = document.getElementById('btnCloseClaimPrize');
+const btnCancelClaimPrize = document.getElementById('btnCancelClaimPrize');
+const claimPrizeForm = document.getElementById('claimPrizeForm');
+
+if (btnOpenClaimPrize && claimPrizeModal) {
+  btnOpenClaimPrize.addEventListener('click', () => openModal(claimPrizeModal));
+}
+if (btnCloseClaimPrize && claimPrizeModal) {
+  btnCloseClaimPrize.addEventListener('click', () => closeModal(claimPrizeModal));
+}
+if (btnCancelClaimPrize && claimPrizeModal) {
+  btnCancelClaimPrize.addEventListener('click', () => closeModal(claimPrizeModal));
+}
+
+function readFileAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+if (claimPrizeForm) {
+  claimPrizeForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submitBtn = document.getElementById('btnSubmitClaim');
+    const originalText = submitBtn ? submitBtn.textContent : 'Send Claim Prize';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Sending...';
+    }
+
+    try {
+      const fileInput = document.getElementById('claimImageInput');
+      const file = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+      let imageBase64 = null;
+      let imageName = null;
+
+      if (file) {
+        imageBase64 = await readFileAsDataURL(file);
+        imageName = file.name;
+      }
+
+      const res = await fetch('/api/admin/announce-claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          winner: document.getElementById('claimWinner').value.trim(),
+          prize: document.getElementById('claimPrizeText').value.trim(),
+          description: document.getElementById('claimDescription').value.trim(),
+          imageBase64,
+          imageName
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        claimPrizeForm.reset();
+        closeModal(claimPrizeModal);
+        showToast(data.message || 'Claim Prize announced to Discord!');
+      } else {
+        showToast(data.error || 'Failed to announce claim.', 'error');
+      }
+    } catch (err) {
+      showToast('Failed to send claim prize.', 'error');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+      }
+    }
+  });
+}
+
 btnCloseResetWeek.addEventListener('click', () => closeModal(resetWeekModal));
 btnCancelResetWeek.addEventListener('click', () => closeModal(resetWeekModal));
 
