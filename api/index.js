@@ -867,9 +867,9 @@ app.post('/api/admin/announce-event', requireAdmin, async (req, res) => {
   }
 });
 
-// 15. Announce Claim Prize with Image & Description to Discord
+// 15. Announce Claim Prize with up to 3 Images & Description to Discord
 app.post('/api/admin/announce-claim', requireAdmin, async (req, res) => {
-  const { winner, prize, description, imageBase64, imageName } = req.body;
+  const { winner, prize, description, images } = req.body;
 
   if (!winner || !prize) {
     return res.status(400).json({ error: 'Winner and Prize are required.' });
@@ -886,7 +886,7 @@ app.post('/api/admin/announce-claim', requireAdmin, async (req, res) => {
     const winnerText = /^\d{15,22}$/.test(rawWinner) ? `<@${rawWinner}>` : `**${rawWinner}**`;
     const unixNow = Math.floor(Date.now() / 1000);
 
-    const embed = {
+    const mainEmbed = {
       title: '🎁 Far Clan — Prize Claimed!',
       description: [
         `👤 **Winner:** ${winnerText}`,
@@ -899,20 +899,35 @@ app.post('/api/admin/announce-claim', requireAdmin, async (req, res) => {
       timestamp: new Date().toISOString()
     };
 
+    const validImages = Array.isArray(images)
+      ? images.filter(img => img && img.base64 && img.base64.includes(',')).slice(0, 3)
+      : [];
+
     let response;
-    if (imageBase64 && imageBase64.includes(',')) {
-      const [meta, base64Data] = imageBase64.split(',');
-      const mimeMatch = meta.match(/data:(.*?);base64/);
-      const mimeType = mimeMatch ? mimeMatch[1] : 'image/png';
-      const safeName = (imageName || 'claim.png').replace(/[^a-zA-Z0-9._-]/g, '_');
-
-      embed.image = { url: `attachment://${safeName}` };
-
+    if (validImages.length > 0) {
       const form = new FormData();
-      form.append('payload_json', JSON.stringify({ embeds: [embed] }));
-      const buffer = Buffer.from(base64Data, 'base64');
-      form.append('files[0]', new Blob([buffer], { type: mimeType }), safeName);
+      const embeds = [mainEmbed];
 
+      validImages.forEach((img, idx) => {
+        const [meta, base64Data] = img.base64.split(',');
+        const mimeMatch = meta.match(/data:(.*?);base64/);
+        const mimeType = mimeMatch ? mimeMatch[1] : 'image/png';
+        const safeName = `${idx}_${(img.name || 'claim.png').replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+
+        const buffer = Buffer.from(base64Data, 'base64');
+        form.append(`files[${idx}]`, new Blob([buffer], { type: mimeType }), safeName);
+
+        if (idx === 0) {
+          mainEmbed.image = { url: `attachment://${safeName}` };
+        } else {
+          embeds.push({
+            color: 0x10b981,
+            image: { url: `attachment://${safeName}` }
+          });
+        }
+      });
+
+      form.append('payload_json', JSON.stringify({ embeds }));
       response = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
         method: 'POST',
         headers: { 'Authorization': `Bot ${token}` },
@@ -925,7 +940,7 @@ app.post('/api/admin/announce-claim', requireAdmin, async (req, res) => {
           'Authorization': `Bot ${token}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ embeds: [embed] })
+        body: JSON.stringify({ embeds: [mainEmbed] })
       });
     }
 

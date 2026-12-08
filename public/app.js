@@ -1079,13 +1079,12 @@ if (claimPrizeForm) {
 
     try {
       const fileInput = document.getElementById('claimImageInput');
-      const file = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
-      let imageBase64 = null;
-      let imageName = null;
+      const files = fileInput && fileInput.files ? Array.from(fileInput.files).slice(0, 3) : [];
+      const images = [];
 
-      if (file) {
-        imageBase64 = await readFileAsDataURL(file);
-        imageName = file.name;
+      for (const file of files) {
+        const base64 = await readFileAsDataURL(file);
+        images.push({ base64, name: file.name });
       }
 
       const res = await fetch('/api/admin/announce-claim', {
@@ -1095,8 +1094,7 @@ if (claimPrizeForm) {
           winner: document.getElementById('claimWinner').value.trim(),
           prize: document.getElementById('claimPrizeText').value.trim(),
           description: document.getElementById('claimDescription').value.trim(),
-          imageBase64,
-          imageName
+          images
         })
       });
       const data = await res.json();
