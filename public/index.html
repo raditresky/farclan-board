@@ -81,10 +81,6 @@
               <span class="material-symbols-outlined text-[16px]">emoji_events</span>
               Event
             </button>
-            <button id="btnOpenClaimPrize" class="btn-subtle-pill" type="button">
-              <span class="material-symbols-outlined text-[16px]">redeem</span>
-              Claim Prize
-            </button>
             <button id="btnAnnounceWarning" class="btn-subtle-pill" type="button">
               <span class="material-symbols-outlined text-[16px]">warning</span>
               Warning
@@ -521,47 +517,6 @@
         <div class="modal-footer-actions">
           <button type="submit" id="btnSubmitEvent" class="btn-submit-primary">Send to Weekly Event</button>
           <button type="button" id="btnCancelEventModal" class="btn-subtle-pill" style="height: 42px; justify-content: center;">Cancel</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- CUSTOM UI MODAL: Claim Prize Announcement -->
-  <div id="claimPrizeModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="claimPrizeTitle">
-    <div class="modal-card">
-      <div class="modal-header">
-        <div class="modal-title-row">
-          <span class="material-symbols-outlined text-primary text-[22px]">redeem</span>
-          <h2 id="claimPrizeTitle" class="modal-title">Announce Claim Prize</h2>
-        </div>
-        <button id="btnCloseClaimPrize" class="btn-close-modal" type="button" aria-label="Close dialog">
-          <span class="material-symbols-outlined text-[20px]">close</span>
-        </button>
-      </div>
-      <form id="claimPrizeForm">
-        <div class="form-group">
-          <label class="form-label" for="claimWinner1">🥇 TOP 1 Winner</label>
-          <select id="claimWinner1" class="form-select" required></select>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="claimWinner2">🥈 TOP 2 Winner</label>
-          <select id="claimWinner2" class="form-select" required></select>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="claimWinner3">🥉 TOP 3 Winner</label>
-          <select id="claimWinner3" class="form-select" required></select>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="claimDescription">Message / Description</label>
-          <textarea id="claimDescription" class="form-input" rows="3" required>All prizes have been claimed! Thanks for hosting the VIP spin, and also thanks for being a Top 3 EXP contributor!</textarea>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="claimImageInput">Proof Images (Up to 3 images for TOP 1-3)</label>
-          <input type="file" id="claimImageInput" class="form-input" accept="image/*" multiple style="padding: 8px;">
-        </div>
-        <div class="modal-footer-actions">
-          <button type="submit" id="btnSubmitClaim" class="btn-submit-primary">Send Claim Prize</button>
-          <button type="button" id="btnCancelClaimPrize" class="btn-subtle-pill" style="height: 42px; justify-content: center;">Cancel</button>
         </div>
       </form>
     </div>
