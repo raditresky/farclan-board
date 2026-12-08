@@ -174,7 +174,7 @@ app.get('/api/debug-db', async (req, res) => {
   }
 });
 
-// Helper: Check and auto-increment days per member every 25 hours from registration
+// Helper: Check and auto-increment days per member every 24 hours from registration
 async function checkMidnightUtcIncrementTiDB(pool) {
   try {
     await pool.execute(`
@@ -182,11 +182,11 @@ async function checkMidnightUtcIncrementTiDB(pool) {
       SET
         \`days_in_clan\` = \`days_in_clan\` + 1,
         \`gems_active_days\` = IF(\`gems_active_days\` IS NOT NULL, \`gems_active_days\` + 1, NULL),
-        \`last_day_sync_at\` = DATE_ADD(COALESCE(\`last_day_sync_at\`, \`created_at\`), INTERVAL 25 HOUR)
-      WHERE TIMESTAMPDIFF(HOUR, COALESCE(\`last_day_sync_at\`, \`created_at\`), NOW()) >= 25
+        \`last_day_sync_at\` = DATE_ADD(COALESCE(\`last_day_sync_at\`, \`created_at\`), INTERVAL 24 HOUR)
+      WHERE TIMESTAMPDIFF(HOUR, COALESCE(\`last_day_sync_at\`, \`created_at\`), NOW()) >= 24
     `);
   } catch (err) {
-    console.error('[25h Member Day TiDB] Error checking 25h increment:', err.message);
+    console.error('[24h Member Day TiDB] Error checking 24h increment:', err.message);
   }
 }
 
