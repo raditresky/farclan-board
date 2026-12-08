@@ -174,26 +174,19 @@ app.get('/api/debug-db', async (req, res) => {
   }
 });
 
-// Helper: Check and auto-increment days at 24:00 UTC
+// Helper: Check and auto-increment days per member every 24 hours from registration
 async function checkMidnightUtcIncrementTiDB(pool) {
   try {
-    const todayUtc = new Date().toISOString().slice(0, 10);
-    const [rows] = await pool.query('SELECT * FROM cycle_settings WHERE setting_key = "clan_cycle" LIMIT 1');
-    if (rows.length === 0) return;
-
-    const setting = rows[0];
-    if (setting.last_midnight_utc !== todayUtc) {
-      console.log(`[UTC 24:00 TiDB] New UTC day reached (${todayUtc}). Incrementing days for all members.`);
-      await pool.execute('UPDATE members SET days_in_clan = days_in_clan + 1');
-      try {
-        await pool.execute('UPDATE members SET gems_active_days = gems_active_days + 1 WHERE gems_active_days IS NOT NULL');
-      } catch (err) {
-        console.warn('gems_active_days increment skipped:', err.message);
-      }
-      await pool.execute('UPDATE cycle_settings SET last_midnight_utc = ? WHERE setting_key = "clan_cycle"', [todayUtc]);
-    }
+    await pool.execute(`
+      UPDATE \`members\`
+      SET
+        \`days_in_clan\` = \`days_in_clan\` + 1,
+        \`gems_active_days\` = IF(\`gems_active_days\` IS NOT NULL, \`gems_active_days\` + 1, NULL),
+        \`last_day_sync_at\` = DATE_ADD(COALESCE(\`last_day_sync_at\`, \`created_at\`), INTERVAL 24 HOUR)
+      WHERE TIMESTAMPDIFF(HOUR, COALESCE(\`last_day_sync_at\`, \`created_at\`), NOW()) >= 24
+    `);
   } catch (err) {
-    console.error('[UTC 24:00 TiDB] Error checking midnight increment:', err.message);
+    console.error('[24h Member Day TiDB] Error checking 24h increment:', err.message);
   }
 }
 
@@ -575,9 +568,9 @@ app.delete('/api/admin/members/:id', requireAdmin, async (req, res) => {
 });
 
 // Helper: Send Embed message to Discord via Bot Token
-async function sendDiscordEmbed(embed) {
+async function sendDiscordEmbed(embed, customChannelId) {
   const token = process.env.DISCORD_BOT_TOKEN;
-  const channelId = process.env.DISCORD_CHANNEL_ID;
+  const channelId = customChannelId || process.env.DISCORD_CHANNEL_ID;
   if (!token || !channelId) {
     return { skipped: true, reason: 'DISCORD_BOT_TOKEN or DISCORD_CHANNEL_ID is not configured.' };
   }
@@ -789,7 +782,7 @@ app.post('/api/admin/announce-top5', requireAdmin, async (req, res) => {
       ],
       footer: { text: 'Far Clan Leaderboard • Top 5 Weekly' },
       timestamp: new Date().toISOString()
-    });
+    }, process.env.DISCORD_TOP5_CHANNEL_ID || process.env.DISCORD_CHANNEL_ID);
 
     if (result.skipped) {
       return res.status(400).json({ error: result.reason });

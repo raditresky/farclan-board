@@ -374,7 +374,7 @@ function renderRoster() {
                 <span class="spin-avail-pill">${m.available_spins !== undefined ? m.available_spins : (m.spins || 0)} Spins Available</span>
                 <span class="spin-used-pill">• ${m.used_spins || 0} Used</span>
               </div>
-              <span class="spin-goal-text">Goal: +1 spin / ${formatNum(threshold)} EXP</span>
+              <span class="spin-goal-text">${formatNum(progress)} / ${formatNum(threshold)} EXP per spin</span>
             </div>
             <div class="spin-bar-track" aria-hidden="true">
               <div class="spin-bar-fill" style="width: ${progressPercent}%;"></div>
@@ -910,34 +910,59 @@ btnOpenResetWeekly.addEventListener('click', () => {
   openModal(resetWeekModal);
 });
 
-function bindDiscordAction(buttonId, endpoint, defaultError) {
+function bindDiscordAction(buttonId, endpoint, defaultError, confirmTitle, confirmMessage) {
   const btn = document.getElementById(buttonId);
   if (!btn) return;
 
-  btn.addEventListener('click', async () => {
-    const originalHTML = btn.innerHTML;
-    btn.style.minWidth = `${btn.offsetWidth}px`;
-    btn.style.justifyContent = 'center';
-    btn.style.opacity = '0.6';
-    btn.disabled = true;
-    try {
-      const res = await fetch(endpoint, { method: 'POST' });
-      const data = await res.json();
-      showToast(res.ok ? (data.message || 'Sent to Discord!') : (data.error || defaultError), res.ok ? 'success' : 'error');
-    } catch (err) {
-      showToast('Failed to connect to server.', 'error');
-    } finally {
-      btn.disabled = false;
-      btn.style.minWidth = '';
-      btn.style.opacity = '';
-      btn.innerHTML = originalHTML;
-    }
+  btn.addEventListener('click', () => {
+    showConfirmDialog({
+      title: confirmTitle,
+      message: confirmMessage,
+      isDanger: false,
+      onConfirm: async () => {
+        const originalHTML = btn.innerHTML;
+        btn.style.minWidth = `${btn.offsetWidth}px`;
+        btn.style.justifyContent = 'center';
+        btn.style.opacity = '0.6';
+        btn.disabled = true;
+        try {
+          const res = await fetch(endpoint, { method: 'POST' });
+          const data = await res.json();
+          showToast(res.ok ? (data.message || 'Sent to Discord!') : (data.error || defaultError), res.ok ? 'success' : 'error');
+        } catch (err) {
+          showToast('Failed to connect to server.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.style.minWidth = '';
+          btn.style.opacity = '';
+          btn.innerHTML = originalHTML;
+        }
+      }
+    });
   });
 }
 
-bindDiscordAction('btnAnnounceDiscord', '/api/admin/announce-discord', 'Failed to announce to Discord.');
-bindDiscordAction('btnAnnounceTop5', '/api/admin/announce-top5', 'Failed to announce Top 5.');
-bindDiscordAction('btnAnnounceWarning', '/api/admin/announce-warning', 'Failed to announce warning.');
+bindDiscordAction(
+  'btnAnnounceDiscord',
+  '/api/admin/announce-discord',
+  'Failed to announce to Discord.',
+  'Announce EXP Leaderboard?',
+  'Send the full Weekly EXP Leaderboard to the Contribution Log Discord channel?'
+);
+bindDiscordAction(
+  'btnAnnounceTop5',
+  '/api/admin/announce-top5',
+  'Failed to announce Top 5.',
+  'Announce Top 5 Weekly?',
+  'Send the Top 5 Weekly & Rewards announcement to the Weekly Event Discord channel?'
+);
+bindDiscordAction(
+  'btnAnnounceWarning',
+  '/api/admin/announce-warning',
+  'Failed to announce warning.',
+  'Announce Warning Audit?',
+  'Send the Warning List (Gems & EXP) to the Contribution Log Discord channel?'
+);
 
 btnCloseResetWeek.addEventListener('click', () => closeModal(resetWeekModal));
 btnCancelResetWeek.addEventListener('click', () => closeModal(resetWeekModal));
