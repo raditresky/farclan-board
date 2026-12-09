@@ -59,11 +59,23 @@ function evaluateGemsAudit(totalGems, auditDays, weeklyExp, rank) {
   const deficit = Math.max(0, targetGems - currentGems);
 
   const reasons = [];
+  let warningLevel = 'safe';
   if (rank !== 'Leader') {
-    if (deficit > 0) {
+    if (deficit >= 7000) {
+      warningLevel = 'kick';
+      reasons.push(`🚨 KICK WARNING: -${deficit.toLocaleString()} gems (Target: ${targetGems.toLocaleString()} for ${days}d)`);
+    } else if (deficit >= 5000) {
+      warningLevel = 'severe';
+      reasons.push(`🔴 5k+ Deficit: -${deficit.toLocaleString()} gems (Target: ${targetGems.toLocaleString()} for ${days}d)`);
+    } else if (deficit >= 3000) {
+      warningLevel = 'warn3k';
+      reasons.push(`🟠 3k+ Deficit: -${deficit.toLocaleString()} gems (Target: ${targetGems.toLocaleString()} for ${days}d)`);
+    } else if (deficit > 0) {
+      warningLevel = 'notice';
       reasons.push(`Gems deficit: -${deficit.toLocaleString()} (Target: ${targetGems.toLocaleString()} for ${days}d)`);
     }
     if ((parseInt(weeklyExp, 10) || 0) <= 0) {
+      if (warningLevel === 'safe') warningLevel = 'notice';
       reasons.push('0 Weekly EXP');
     }
   }
@@ -73,6 +85,7 @@ function evaluateGemsAudit(totalGems, auditDays, weeklyExp, rank) {
     auditDays: days,
     targetGems,
     deficit,
+    warningLevel,
     isWarningKick,
     warningReasons: reasons,
     safe: !isWarningKick

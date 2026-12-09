@@ -706,11 +706,23 @@ app.post('/api/admin/announce-warning', requireAdmin, async (req, res) => {
 
       if (audit.isWarningKick) {
         const shortReasons = [];
-        if (audit.deficit > 0) shortReasons.push(`Gems deficit: **-${audit.deficit.toLocaleString()}**`);
+        let icon = '⚠️';
+        if (audit.deficit >= 7000) {
+          icon = '🚨';
+          shortReasons.push(`**KICK WARNING (7k+):** -${audit.deficit.toLocaleString()} gems`);
+        } else if (audit.deficit >= 5000) {
+          icon = '🔴';
+          shortReasons.push(`**5k+ Warning:** -${audit.deficit.toLocaleString()} gems`);
+        } else if (audit.deficit >= 3000) {
+          icon = '🟠';
+          shortReasons.push(`**3k+ Warning:** -${audit.deficit.toLocaleString()} gems`);
+        } else if (audit.deficit > 0) {
+          shortReasons.push(`Gems deficit: **-${audit.deficit.toLocaleString()}**`);
+        }
         if (weeklyExp <= 0) shortReasons.push('**0 Weekly EXP**');
 
         warningLines.push(
-          `⚠️ ${formatDiscordTag(m)} \`${m.rank}\`\n` +
+          `${icon} ${formatDiscordTag(m)} \`${m.rank}\`\n` +
           `┗ ${shortReasons.join(' • ')}`
         );
       }
@@ -864,6 +876,44 @@ app.post('/api/admin/announce-event', requireAdmin, async (req, res) => {
   } catch (err) {
     console.error('Announce Event error:', err.message);
     res.status(500).json({ error: 'Failed to announce event: ' + err.message });
+  }
+});
+
+// 15. Announce Spin List (Available & Used Spins) to Discord
+app.post('/api/admin/announce-spins', requireAdmin, async (req, res) => {
+  try {
+    const pool = getDbPool();
+    const [members] = await pool.query(
+      "SELECT * FROM `members` WHERE `current_spins` > 0 OR `used_spins` > 0 ORDER BY `current_spins` DESC, `used_spins` DESC, `name` ASC"
+    );
+
+    const unixNow = Math.floor(Date.now() / 1000);
+    const lines = members.map((m) => {
+      const avail = m.current_spins || 0;
+      const used = m.used_spins || 0;
+      return `🎰 ${formatDiscordTag(m)} • \`${m.rank}\` — **${avail}** Available | **${used}** Used`;
+    });
+
+    const result = await sendDiscordEmbed({
+      title: '🎰 Far Clan — Spin Balance List',
+      description: [
+        `🕒 **Updated:** <t:${unixNow}:F>`,
+        '',
+        lines.length > 0 ? lines.join('\n').slice(0, 3800) : 'No members have spins yet.'
+      ].join('\n'),
+      color: 0x111315,
+      footer: { text: `${members.length} Members with Spins • Far Clan` },
+      timestamp: new Date().toISOString()
+    });
+
+    if (result.skipped) {
+      return res.status(400).json({ error: result.reason });
+    }
+
+    res.json({ success: true, message: 'Spin list announced to Discord!' });
+  } catch (err) {
+    console.error('Announce Spins error:', err.message);
+    res.status(500).json({ error: 'Failed to announce spin list: ' + err.message });
   }
 });
 

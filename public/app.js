@@ -964,6 +964,13 @@ bindDiscordAction(
   'Announce Warning Audit?',
   'Send the Warning List (Gems & EXP) to the Contribution Log Discord channel?'
 );
+bindDiscordAction(
+  'btnAnnounceSpins',
+  '/api/admin/announce-spins',
+  'Failed to announce spin list.',
+  'Announce Spin List?',
+  'Send the list of members with Available & Used Spins to the Contribution Log Discord channel?'
+);
 
 // Weekly Event Custom Announcement Modal
 const weeklyEventModal = document.getElementById('weeklyEventModal');
