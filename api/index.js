@@ -884,22 +884,28 @@ app.post('/api/admin/announce-spins', requireAdmin, async (req, res) => {
   try {
     const pool = getDbPool();
     const [members] = await pool.query(
-      "SELECT * FROM `members` WHERE `current_spins` > 0 OR `used_spins` > 0 ORDER BY `current_spins` DESC, `used_spins` DESC, `name` ASC"
+      "SELECT * FROM `members` WHERE `rank` NOT IN ('Leader', 'Co Leader') AND (`current_spins` > 0 OR `used_spins` > 0) ORDER BY `current_spins` DESC, `used_spins` DESC, `name` ASC"
     );
 
     const unixNow = Math.floor(Date.now() / 1000);
+    let totalAvail = 0;
+    let totalUsed = 0;
+
     const lines = members.map((m) => {
       const avail = m.current_spins || 0;
       const used = m.used_spins || 0;
-      return `🎰 ${formatDiscordTag(m)} • \`${m.rank}\` — **${avail}** Available | **${used}** Used`;
+      totalAvail += avail;
+      totalUsed += used;
+      return `🎰 ${formatDiscordTag(m)} • \`${m.rank}\`\n┗ Available: **${avail}** • Used: **${used}**`;
     });
 
     const result = await sendDiscordEmbed({
       title: '🎰 Far Clan — Spin Balance List',
       description: [
         `🕒 **Updated:** <t:${unixNow}:F>`,
+        `📊 **Total:** **${totalAvail}** Available • **${totalUsed}** Used`,
         '',
-        lines.length > 0 ? lines.join('\n').slice(0, 3800) : 'No members have spins yet.'
+        lines.length > 0 ? lines.join('\n\n').slice(0, 3800) : 'No members have spins yet.'
       ].join('\n'),
       color: 0x111315,
       footer: { text: `${members.length} Members with Spins • Far Clan` },
